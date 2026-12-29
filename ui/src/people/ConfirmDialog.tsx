@@ -36,7 +36,7 @@ export function ConfirmDialog({ title, button, children, onConfirm, onClose }: P
       onClose={onClose}
     >
       {children}
-      <input type="hidden" autoComplete="username" value={me.email} readOnly />
+      <input type="text" hidden autoComplete="username" value={me.email} readOnly />
       <div className="field">
         <label htmlFor="confirm-password">Your password</label>
         <input

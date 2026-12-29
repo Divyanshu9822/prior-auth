@@ -162,14 +162,13 @@ def write_rules(conn: Conn, item: LibraryChecklist, draft: UUID, policy: UUID) -
     for position, rule in enumerate(item.rules, 1):
         conn.execute(
             """insert into checklist_item (version_id, item_key, position, wording, applies_to,
-                 rule, policy_version_id, policy_quote)
-               values (%s, %s, %s, %s, %s, %s, %s, %s)
+                 rule, policy_version_id)
+               values (%s, %s, %s, %s, %s, %s, %s)
                on conflict (version_id, item_key) do update set wording = excluded.wording,
-                 applies_to = excluded.applies_to, policy_quote = excluded.policy_quote,
-                 policy_version_id = excluded.policy_version_id""",
+                 applies_to = excluded.applies_to, policy_version_id = excluded.policy_version_id""",
             [
                 draft, rule.key, position, rule.wording, rule.applies_to,
-                Jsonb({"source": rule.source, "library": True}), policy_version, rule.wording,
+                Jsonb({"source": rule.source, "library": True}), policy_version,
             ],
         )  # fmt: skip
     conn.execute(

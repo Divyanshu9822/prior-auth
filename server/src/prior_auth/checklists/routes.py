@@ -50,7 +50,7 @@ class NewDraft(BaseModel):
 
 class Rule(BaseModel):
     wording: Sentence
-    policy_quote: Sentence
+    policy_quote: Sentence | None = None
     applies_to: Literal["first", "repeat", "both"]
 
 

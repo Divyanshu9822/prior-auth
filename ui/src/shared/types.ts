@@ -109,7 +109,8 @@ export interface ChecklistSummary {
 export interface Rule {
   id: string;
   wording: string;
-  policy_quote: string;
+  /** The payer's own sentence, when someone copied it. */
+  policy_quote: string | null;
   applies_to: AppliesTo;
   retired: boolean;
   policy_label: string;

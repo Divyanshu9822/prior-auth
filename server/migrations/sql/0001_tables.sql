@@ -147,7 +147,7 @@ create table checklist_item (
   applies_to text not null default 'both' check (applies_to in ('first', 'repeat', 'both')),
   rule jsonb not null,
   policy_version_id uuid not null references policy_version,
-  policy_quote text not null,
+  policy_quote text,
   retired boolean not null default false,
   editors uuid[] not null default '{}',
   unique (version_id, item_key),

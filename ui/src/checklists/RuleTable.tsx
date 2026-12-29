@@ -24,7 +24,7 @@ export function RuleTable({ version, canWrite, onChanged }: Props) {
   async function save(values: Record<string, string>) {
     const rule = {
       wording: values.wording,
-      policy_quote: values.policy_quote,
+      policy_quote: values.policy_quote?.trim() || null,
       applies_to: values.applies_to,
     };
     if (open === "new") {
@@ -68,7 +68,7 @@ export function RuleTable({ version, canWrite, onChanged }: Props) {
                   <td>
                     {rule.wording}
                     {rule.retired && <strong> (retired)</strong>}
-                    {rule.policy_quote !== rule.wording && (
+                    {rule.policy_quote && (
                       <div className="soft small">Policy: {rule.policy_quote}</div>
                     )}
                   </td>
@@ -122,10 +122,12 @@ function RuleFields({ rule }: { rule: Rule | null }) {
       />
       <Area
         name="policy_quote"
-        label="Sentence in the policy"
+        label="Sentence in the policy, if you have it"
+        required={false}
         rows={3}
         maxLength={2000}
-        defaultValue={rule?.policy_quote}
+        defaultValue={rule?.policy_quote ?? ""}
+        help="Copied word for word"
       />
       <div className="field">
         <label htmlFor="applies_to">Applies to</label>
