@@ -171,14 +171,14 @@ do $$
 declare rule record;
 begin
   for rule in select * from (values
-    ('patient', 'true'), ('request', 'true'),
+    ('patient', 'true'), ('request', 'status = ''needs_review'' and previous_request_id is null'),
     ('stored_file', 'kind in (''document'', ''package'') and state = ''saving'''),
     ('package', 'built_by = (select my_id())'),
     ('document', 'added_by = (select my_id()) and source = ''upload'' and usable = ''checking'''),
     ('doctor_question_item', 'outcome = ''waiting'''),
     ('doctor_question', 'written_by = (select my_id())'),
     ('item_result', 'settled_by is null or settled_by = (select my_id())'),
-    ('proof', 'found_by = ''person'' and decided_by = (select my_id())'),
+    ('proof', 'found_by = ''person'' and document_id is not null and decided_by = (select my_id())'),
     ('submission', 'recorded_by = (select my_id())'),
     ('decision', 'recorded_by = (select my_id())')) as v(name, own) loop
     execute format('create policy specialist_add on %I for insert to app_api with check (clinic_id = (select my_clinic()) and (select i_am(''specialist'')) and (%s))', rule.name, rule.own);
@@ -261,10 +261,14 @@ create policy worker_change on item_result for update to app_worker using (clini
 -- The reader opens files from outside, so it sees only files, documents and pages.
 
 grant select on document to app_reader;
-grant update (usable, signed) on document to app_reader;
+grant update (usable) on document to app_reader;
 grant select, insert on document_page to app_reader;
-create policy reader on document to app_reader using (clinic_id = (select job_clinic()));
-create policy reader on document_page to app_reader using (clinic_id = (select job_clinic()));
+create policy reader_read on document for select to app_reader using (clinic_id = (select job_clinic()));
+create policy reader_change on document for update to app_reader
+  using (clinic_id = (select job_clinic()) and usable = 'checking') with check (usable in ('yes', 'wrong_patient', 'unreadable'));
+create policy reader_read on document_page for select to app_reader using (clinic_id = (select job_clinic()));
+create policy reader_add on document_page for insert to app_reader with check (clinic_id = (select job_clinic())
+  and exists (select from document d where d.id = document_id and d.usable = 'checking'));
 grant select, insert on stored_file to app_reader;
 create policy reader_read on stored_file for select to app_reader using (clinic_id = (select job_clinic()) and kind <> 'package');
 create policy reader_add on stored_file for insert to app_reader with check (clinic_id = (select job_clinic()) and kind = 'page_image' and state = 'saving');
@@ -278,6 +282,14 @@ begin atomic
 end;
 revoke all on function person_on_file from public;
 grant execute on function person_on_file to app_reader;
+
+-- An upload that stopped halfway leaves a row and maybe a file. Nothing points to them, so both can go.
+create function forget_unfinished_files() returns setof uuid language sql security definer set search_path = public, pg_temp
+begin atomic
+  delete from stored_file where state = 'saving' and created_at < now() - interval '1 hour' returning object_key;
+end;
+revoke all on function forget_unfinished_files from public;
+grant execute on function forget_unfinished_files to app_reader;
 
 -- Queue. Jobs hold ids, never patient details.
 
@@ -460,6 +472,10 @@ begin
       for each row when (starts_with(current_user, ''app_'')) execute function must_be_recorded()', t);
   end loop;
 end $$;
+
+-- A new try is made by a function that runs as the owner, so it is checked for everyone too.
+create constraint trigger recorded_try after insert on request deferrable initially deferred
+  for each row when (new.previous_request_id is not null) execute function must_be_recorded();
 
 -- Sign-ins and passwords go through functions that run as the owner, so these are checked for everyone.
 create constraint trigger recorded after insert or delete on session deferrable initially deferred for each row execute function must_be_recorded();

@@ -39,8 +39,6 @@ def activity(
     before: Annotated[int | None, Query(ge=1)] = None,
 ) -> dict[str, Any]:
     with acting_as(shared.pool, reader.id) as conn:
-        if before is None:
-            note(conn, shared, reader, "account", "activity_viewed")
         rows = conn.execute(
             ENTRIES
             + """where (%(area)s::text is null or e.area = %(area)s)
@@ -48,6 +46,7 @@ def activity(
                  order by e.id desc limit %(limit)s""",
             {"area": area, "before": before, "limit": PAGE + 1},
         ).fetchall()
+        note(conn, shared, reader, "account", "activity_viewed")
     return {"entries": rows[:PAGE], "next": rows[PAGE - 1]["id"] if len(rows) > PAGE else None}
 
 
@@ -61,13 +60,13 @@ def safe_cell(value: object) -> str:
 def export(shared: Shared, manager: Manager) -> Response:
     """Record numbers, no patient names."""
     with acting_as(shared.pool, manager.id) as conn:
-        note(conn, shared, manager, "account", "activity_exported")
         rows = conn.execute(
             ENTRIES + "where e.at > now() - make_interval(days => %s) order by e.id desc",
             [EXPORT_DAYS],
         )
         names = ["at", "actor", "area", "action", "result", "target", "mrn", "source"]
         text = "".join(_lines([names, *([row[name] for name in names] for row in rows)]))
+        note(conn, shared, manager, "account", "activity_exported")
     headers = {"Content-Disposition": 'attachment; filename="activity.csv"'}
     return Response(text, media_type="text/csv", headers=headers)
 

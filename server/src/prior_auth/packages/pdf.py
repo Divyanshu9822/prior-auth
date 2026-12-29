@@ -133,7 +133,7 @@ def _draw(
 
 
 def _table(rows: list[list[Any]], widths: list[float], *, headed: bool) -> Table:
-    table = Table(rows, colWidths=widths, repeatRows=int(headed))
+    table = Table(rows, colWidths=widths, repeatRows=int(headed), splitInRow=1)
     table.setStyle(
         TableStyle(
             [

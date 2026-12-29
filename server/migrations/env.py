@@ -12,6 +12,10 @@ def prepare(connection):
         if role not in known:
             connection.execute(text(f"create role {role} nologin"))
     connection.execute(text(f"grant create, usage on schema public to {OWNER}"))
+    # Nobody needs temporary tables, and one could stand in for a real table. Only the database's
+    # owner can take this right away, so it happens before the role changes.
+    name = connection.execute(text("select quote_ident(current_database())")).scalar()
+    connection.execute(text(f"revoke temporary on database {name} from public"))
     connection.execute(text(f"set role {OWNER}"))
 
 

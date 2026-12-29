@@ -38,12 +38,13 @@ order by i.position
 
 PAGES = """
 select d.id as document, g.number, d.title, d.source, d.written_on, d.author, d.signed, g.body, f.object_key,
-  f.key_name
+  f.key_name, f.sha256
 from document d
 join document_page g on g.document_id = d.id
 left join stored_file f on f.id = g.image_file_id and f.state = 'ready'
-where exists (
-  select from proof p where p.request_id = %s and p.state = 'accepted'
+where d.usable = 'yes' and g.cleared and exists (
+  select from proof p join item_result r on r.request_id = p.request_id and r.item_id = p.item_id
+  where p.request_id = %s and p.state = 'accepted' and r.status = 'found' and r.settled_by is not null
     and p.document_id = d.id and p.page_number = g.number
 )
 order by d.written_on desc nulls last, d.id, g.number

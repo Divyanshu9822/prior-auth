@@ -1,6 +1,5 @@
 """One request, open for review: its checklist, the findings, and what a specialist decides about them."""
 
-import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -13,6 +12,7 @@ from prior_auth.api.context import Person, Services, note
 from prior_auth.db import Conn, acting_as
 from prior_auth.packages.contents import package_of
 from prior_auth.requests.outcome import answer_to
+from prior_auth.requests.quotes import find_words
 from prior_auth.requests.worklist import ONE, OPENED, blank
 
 BEING_WORKED_ON = ("needs_review", "waiting_for_doctor", "ready")
@@ -45,7 +45,8 @@ order by c.position
 
 DOCUMENTS = """
 select d.id, d.title, d.written_on, d.author, d.signed, d.usable, d.source,
-  (select count(*) from document_page p where p.document_id = d.id) as pages
+  (select count(*) from document_page p where p.document_id = d.id) as pages,
+  array(select p.number from document_page p where p.document_id = d.id and not p.cleared order by 1) as covered
 from document d where d.patient_id = %s
 order by d.written_on desc nulls last, d.added_at desc
 """
@@ -145,6 +146,7 @@ class Review:
         self.note("item_confirmed", item)
 
     def reject(self, item: UUID, why: str) -> None:
+        self.item(item)
         self.decide([p["id"] for p in self.proofs(item)], "rejected")
         self.set_item(item, "missing", settled=False)
         self.note(f"finding_rejected:{why}", item)
@@ -165,14 +167,14 @@ class Review:
         """The words must really be on the page, whatever the browser sends."""
         self.item(item)
         found = self.conn.execute(
-            """select p.body, d.usable, d.signed from document_page p join document d on d.id = p.document_id
+            """select p.body, p.cleared and d.usable = 'yes' as cleared, d.signed from document_page p join document d on d.id = p.document_id
                where p.document_id = %s and p.number = %s and p.patient_id = %s""",
             [document, page, self.patient],
         ).fetchone()
-        if not found or found["usable"] != "yes":
+        if not found or not found["cleared"]:
             raise HTTPException(422, "This page cannot be used as proof.")
-        match = re.search(r"\s+".join(map(re.escape, quote.split())), found["body"])
-        if not match:
+        words = find_words(found["body"], quote)
+        if not words:
             raise HTTPException(422, "These words are not on the page.")
         self.decide([p["id"] for p in self.proofs(item)], "rejected")
         self.conn.execute(
@@ -182,7 +184,7 @@ class Review:
                  'accepted', %s, now())""",
             [
                 self.request, item, self.patient, self.person.clinic_id, document, page,
-                match.group(), value, self.person.id,
+                words, value, self.person.id,
             ],
         )  # fmt: skip
         signed = found["signed"] == "yes"

@@ -14,16 +14,17 @@ export function useReview(id: string) {
     queryFn: () => api<OpenRequest>("GET", `/requests/${id}`),
   });
 
-  // A new file takes a few seconds to check. Only the list of files is asked for again.
+  // A new file takes a few seconds to check. The request is read again once, when that is done.
   const checking = query.data?.documents.some((doc) => doc.usable === "checking") ?? false;
   useQuery({
     queryKey: ["documents", id],
     enabled: checking,
     refetchInterval: 1500,
     queryFn: async () => {
-      const documents = await api<Doc[]>("GET", `/requests/${id}/documents`);
-      cache.setQueryData<OpenRequest>(key, (old) => old && { ...old, documents });
-      return documents;
+      const now = await api<Pick<Doc, "id" | "usable">[]>("GET", `/requests/${id}/documents`);
+      if (!now.some((doc) => doc.usable === "checking"))
+        await cache.invalidateQueries({ queryKey: key });
+      return now;
     },
   });
 

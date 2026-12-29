@@ -16,6 +16,7 @@ from prior_auth.documents.pages import media_type
 from prior_auth.requests.review import BEING_WORKED_ON
 
 LARGEST = 25_000_000
+MOST_WAITING = 10
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +45,15 @@ def add_file(shared: Services, person: Person, request_id: UUID, new: NewFile) -
         if request["status"] not in BEING_WORKED_ON:
             raise HTTPException(409, "This request was sent and can no longer change.")
         patient: UUID = request["patient_id"]
+        waiting = conn.execute(
+            """select count(*) as clinic, count(*) filter (where added_by = %s) as mine
+               from document where usable = 'checking'""",
+            [person.id],
+        ).fetchone()
+        if waiting and (waiting["mine"] >= MOST_WAITING or waiting["clinic"] >= 5 * MOST_WAITING):
+            raise HTTPException(
+                429, "Many files are still being checked. Try again in a few minutes."
+            )
         conn.execute(
             """insert into stored_file (id, clinic_id, patient_id, kind, object_key, media_type, bytes,
                  sha256, key_name) values (%s, %s, %s, 'document', %s, %s, %s, %s, %s)""",

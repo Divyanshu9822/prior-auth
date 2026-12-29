@@ -71,6 +71,7 @@ const ACTIONS: Record<string, Words> = {
       yes: "Checked a file: it names this patient",
       wrong_patient: "Checked a file: it does not name this patient",
     })[verdict ?? ""] ?? "Checked a file: it could not be read",
+  history_opened: () => "Opened the history of the request",
   picture_opened: () => "Opened a picture of a page",
   other_picture_opened: () => "Opened a picture of a page that may belong to another patient",
   page_opened: () => "Opened a page of the record",
@@ -107,6 +108,8 @@ const ACTIONS: Record<string, Words> = {
 };
 
 const FAILED: Record<string, string> = {
+  other_page_opened: "Was refused a page that may belong to another patient",
+  other_picture_opened: "Was refused a picture that may belong to another patient",
   sign_in: "Sign-in failed",
   confirm_password: "Wrong password for a change",
 };
@@ -114,7 +117,7 @@ const FAILED: Record<string, string> = {
 export function describe(entry: Entry): string {
   const [name = "", detail] = entry.action.split(":");
   if (entry.result !== "ok" && FAILED[name]) {
-    const paused = entry.result === "refused" ? ", account paused" : "";
+    const paused = entry.result === "refused" && entry.area === "account" ? ", account paused" : "";
     return `${FAILED[name]}${paused}${to(entry.target)}`;
   }
   return ACTIONS[name]?.(detail, entry.target) ?? name.replaceAll("_", " ");

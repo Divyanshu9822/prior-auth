@@ -153,9 +153,9 @@ class DemoClinic:
             ],
         )  # fmt: skip
         self.conn.execute(
-            """insert into document_page (document_id, patient_id, clinic_id, number, body, reader)
-               values (%s, %s, %s, 1, %s, 'demo')""",
-            [document, patient, self.clinic, page.text],
+            """insert into document_page (document_id, patient_id, clinic_id, number, body, cleared, reader)
+               values (%s, %s, %s, 1, %s, %s, 'demo')""",
+            [document, patient, self.clinic, page.text, page.usable == "yes"],
         )
         return document
 

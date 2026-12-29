@@ -5,6 +5,8 @@ import contextlib
 import hashlib
 import logging
 import time
+from collections.abc import Callable
+from functools import partial
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -14,13 +16,16 @@ from prior_auth.audit.chain import Entry, Result, record
 from prior_auth.config import Settings
 from prior_auth.db import Conn, Pool, open_pool
 from prior_auth.documents.files import DiskFiles, FileStore
-from prior_auth.documents.identity import names_patient
-from prior_auth.documents.pages import CannotRead, Page, read_pages
+from prior_auth.documents.identity import pages_naming
+from prior_auth.documents.pages import CannotRead, Page
+from prior_auth.documents.parser import ask_parser
 
 log = logging.getLogger(__name__)
 
 PAUSE = 1.0
+CLEAN_UP_EVERY = 3600
 
+# The clinic that had the fewest files read lately goes first, so a large batch never blocks the others.
 # A job whose time ran out is taken over, because its reader stopped halfway.
 CLAIM = """
 update job set state = 'running', attempt = attempt + 1, claim = gen_random_uuid(),
@@ -29,15 +34,20 @@ where id = (
   select id from job
   where kind = 'read_document'
     and ((state = 'waiting' and run_after <= now()) or (state = 'running' and lease_until < now()))
-  order by run_after, id limit 1 for update skip locked
+  order by (
+    select count(*) from job done where done.clinic_id = job.clinic_id and done.state = 'done'
+      and done.kind = 'read_document' and done.created_at > now() - interval '1 hour'
+  ), run_after, id limit 1 for update skip locked
 )
 returning id, clinic_id, patient_id, request_id, input, claim, attempt, max_attempts
 """
 
 
 class Reader:
-    def __init__(self, pool: Pool, files: FileStore, history_key: bytes) -> None:
-        self.pool, self.files, self.history_key = pool, files, history_key
+    def __init__(
+        self, pool: Pool, files: FileStore, history_key: bytes, read: Callable[[bytes], list[Page]]
+    ) -> None:
+        self.pool, self.files, self.history_key, self.read = pool, files, history_key, read
 
     def run_once(self) -> bool:
         """Reads one file. Returns False when nothing is waiting."""
@@ -50,7 +60,7 @@ class Reader:
         try:
             if job["attempt"] > job["max_attempts"]:
                 raise CannotRead("tried too often")
-            pages = read_pages(self._content(job, document))
+            pages = self.read(self._content(job, document))
         except CannotRead:
             self._finish(job, document, "unreadable", [])
         except Exception as error:
@@ -60,6 +70,12 @@ class Reader:
         else:
             self._finish(job, document, None, pages)
         return True
+
+    def clean_up(self) -> None:
+        """Removes what uploads that stopped halfway left behind. The rows go only if the files did."""
+        with self.pool.connection() as conn:
+            for row in conn.execute("select forget_unfinished_files() as name").fetchall():
+                self.files.remove(row["name"])
 
     def _enter(self, conn: Conn, job: DictRow) -> None:
         conn.execute("select set_config('app.clinic_id', %s, true)", [str(job["clinic_id"])])
@@ -77,13 +93,13 @@ class Reader:
         with self.pool.connection() as conn:
             self._enter(conn, job)
             file = conn.execute(
-                """select f.object_key, f.key_name from document d join stored_file f on f.id = d.file_id
+                """select f.object_key, f.key_name, f.sha256 from document d join stored_file f on f.id = d.file_id
                    where d.id = %s and f.state = 'ready'""",
                 [document],
             ).fetchone()
         if not file:
             raise CannotRead("the file is gone")
-        return self.files.read(file["object_key"], file["key_name"])
+        return self.files.read(file["object_key"], file["key_name"], file["sha256"])
 
     def _still_ours(self, conn: Conn, job: DictRow) -> bool:
         self._enter(conn, job)
@@ -92,14 +108,11 @@ class Reader:
         ).fetchone()
         return row is not None
 
-    def _verdict(self, conn: Conn, document: UUID, pages: list[Page]) -> str:
-        texts = [page.text for page in pages]
-        if not any(texts):
-            return "unreadable"
+    def _named(self, conn: Conn, document: UUID, pages: list[Page]) -> list[bool]:
         person = conn.execute("select * from person_on_file(%s)", [document]).fetchone()
         if not person:
             raise CannotRead("already checked")
-        return "yes" if names_patient(texts, person["name"], person["born"]) else "wrong_patient"
+        return pages_naming([page.text for page in pages], person["name"], person["born"])
 
     def _finish(self, job: DictRow, document: UUID, verdict: str | None, pages: list[Page]) -> None:
         saved: list[UUID] = []
@@ -107,9 +120,12 @@ class Reader:
             with self.pool.connection() as conn:
                 if not self._still_ours(conn, job):
                     return
-                verdict = verdict or self._verdict(conn, document, pages)
-                for number, page in enumerate(pages, 1):
-                    self._save_page(conn, job, document, number, page, saved)
+                named = self._named(conn, document, pages)
+                if not verdict and not any(page.text for page in pages):
+                    verdict = "unreadable"
+                verdict = verdict or ("yes" if any(named) else "wrong_patient")
+                for number, (page, ours) in enumerate(zip(pages, named, strict=True), 1):
+                    self._save_page(conn, job, document, number, page, saved, cleared=ours)
                 conn.execute("update document set usable = %s where id = %s", [verdict, document])
                 conn.execute(
                     "update job set state = 'done', lease_until = null where id = %s", [job["id"]]
@@ -123,7 +139,15 @@ class Reader:
             raise
 
     def _save_page(
-        self, conn: Conn, job: DictRow, document: UUID, number: int, page: Page, saved: list[UUID]
+        self,
+        conn: Conn,
+        job: DictRow,
+        document: UUID,
+        number: int,
+        page: Page,
+        saved: list[UUID],
+        *,
+        cleared: bool,
     ) -> None:
         file_id, name = uuid4(), uuid4()
         owner: list[Any] = [job["clinic_id"], job["patient_id"]]
@@ -140,9 +164,9 @@ class Reader:
         conn.execute("update stored_file set state = 'ready' where id = %s", [file_id])
         conn.execute(
             """insert into document_page
-                 (document_id, clinic_id, patient_id, number, body, reader, image_file_id)
-               values (%s, %s, %s, %s, %s, 'pypdfium2', %s)""",
-            [document, *owner, number, page.text, file_id],
+                 (document_id, clinic_id, patient_id, number, body, cleared, reader, image_file_id)
+               values (%s, %s, %s, %s, %s, %s, 'pypdfium2', %s)""",
+            [document, *owner, number, page.text, cleared, file_id],
         )
 
     def _try_later(self, job: DictRow) -> None:
@@ -160,9 +184,13 @@ def keep_reading(settings: Settings) -> None:
     logging.basicConfig(level=logging.INFO)
     pool = open_pool(settings.reader_database, 2)
     files = DiskFiles(settings.files_dir, settings.app_keys / "file_keys")
-    reader = Reader(pool, files, settings.history_key)
+    reader = Reader(pool, files, settings.history_key, partial(ask_parser, settings.parser_socket))
+    next_clean_up = 0.0
     while True:
         try:
+            if time.monotonic() >= next_clean_up:
+                next_clean_up = time.monotonic() + CLEAN_UP_EVERY
+                reader.clean_up()
             busy = reader.run_once()
         except Exception as error:
             log.error("%s in the reader", type(error).__name__)

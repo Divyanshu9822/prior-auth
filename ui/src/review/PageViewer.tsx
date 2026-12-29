@@ -89,15 +89,16 @@ export function PageViewer(props: Props) {
             Add a file
           </button>
         )}
-        {canUse && doc.usable === "yes" && (
+        {canUse && doc.usable === "yes" && !doc.covered.includes(open.page) && (
           <button className="btn" disabled={!chosen} onClick={onUse}>
             Use selected words
           </button>
         )}
       </div>
       <div className={`desk zoom-${zoom}`} tabIndex={0} role="group" aria-label="Page text">
-        {doc.usable === "wrong_patient" ? (
-          <Covered key={doc.id} {...props} doc={doc} page={open.page} />
+        {doc.usable === "wrong_patient" ||
+        (doc.usable === "yes" && doc.covered.includes(open.page)) ? (
+          <Covered key={`${doc.id}:${open.page}`} {...props} doc={doc} page={open.page} />
         ) : doc.usable === "checking" ? (
           <Notice tone="info">
             Checking that this file is about {props.request.name}. This takes a few seconds.
@@ -122,7 +123,8 @@ function Covered(props: Props & { doc: Doc; page: number }) {
     return (
       <>
         <Notice tone="bad">
-          Different patient. Report it so the page can be filed correctly in the EHR.
+          This page does not name {props.request.name}. If it is about someone else, report it so it
+          can be filed correctly.
         </Notice>
         <Sheet {...props} />
       </>
@@ -132,8 +134,8 @@ function Covered(props: Props & { doc: Doc; page: number }) {
       <CircleAlert className="icon" aria-hidden />
       <h2>This page may belong to someone else</h2>
       <p>
-        The name and birth date do not match {props.request.name}. Open it only if you need to
-        check. Opening it is recorded.
+        It does not show the name and birth date of {props.request.name}, so it cannot be used as
+        proof. Open it only if you need to check. Opening it is recorded.
       </p>
       {specialist && (
         <button className="btn" onClick={() => setShown(true)}>
@@ -170,7 +172,7 @@ function Sheet({
 
   return (
     <article className="sheet">
-      {doc.usable === "yes" && (
+      {doc.usable === "yes" && !doc.covered.includes(page) && (
         <div className="who">
           <span>
             Patient: <strong>{request.name}</strong>

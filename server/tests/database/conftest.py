@@ -68,8 +68,8 @@ def _add_files(conn: psycopg.Connection[Any], ids: dict[str, str]) -> None:
         assert row
         ids[name] = str(row["id"])
         conn.execute(
-            "insert into document_page (document_id, patient_id, clinic_id, number, body, reader) values (%s, %s, %s, 1, 'text', 'test')",
-            [ids[name], ids[patient], ids["clinic"]],
+            "insert into document_page (document_id, patient_id, clinic_id, number, body, cleared, reader) values (%s, %s, %s, 1, 'text', %s, 'test')",
+            [ids[name], ids[patient], ids["clinic"], usable == "yes"],
         )
 
     for name, patient in (("mary_file", "mary"), ("john_file", "john"), ("new_file", "mary")):

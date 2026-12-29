@@ -1,10 +1,18 @@
 """Adding a file, and what the reader makes of it."""
 
+import hashlib
 import io
 import re
+import tempfile
 from collections.abc import Iterator
+from pathlib import Path
+from threading import Thread
+from time import sleep
 from typing import Any
+from uuid import uuid4
 
+import psycopg
+import pypdfium2
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -12,8 +20,11 @@ from PIL import Image
 from prior_auth.config import Settings
 from prior_auth.db import open_pool
 from prior_auth.demo.pdf import one_page
+from prior_auth.documents.adding import MOST_WAITING
 from prior_auth.documents.files import DiskFiles
-from prior_auth.documents.reader import Reader
+from prior_auth.documents.pages import CannotRead, read_pages
+from prior_auth.documents.parser import ask_parser, serve
+from prior_auth.documents.reader import CLAIM, Reader
 from tests.api.conftest import SignIn
 from tests.api.test_outcome import words
 from tests.api.test_review import MIGRAINE, Desk
@@ -31,7 +42,7 @@ FORM = {
 def reader(settings: Settings) -> Iterator[Reader]:
     pool = open_pool(settings.reader_database, 1)
     files = DiskFiles(settings.files_dir, settings.app_keys / "file_keys")
-    yield Reader(pool, files, settings.history_key)
+    yield Reader(pool, files, settings.history_key, read_pages)
     pool.close()
 
 
@@ -143,3 +154,113 @@ def test_the_demo_takes_only_samples(signed_in: SignIn, reader: Reader) -> None:
         assert made.status_code == 201, made.text
         reader.run_once()
         assert newest(desk.client, desk, made.json()["id"])["usable"] == verdict
+
+
+def two_pages(first: list[str], second: list[str]) -> bytes:
+    both = pypdfium2.PdfDocument.new()
+    for lines in (first, second):
+        both.import_pages(pypdfium2.PdfDocument(one_page(lines)))
+    out = io.BytesIO()
+    both.save(out)
+    return out.getvalue()
+
+
+def test_each_page_of_a_mixed_fax_is_judged_alone(
+    mary: Desk, reader: Reader, signed_in: SignIn, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fax = two_pages([MARY, "Migraine on 12 days"], ["Pat Elsewhere 01/02/1948", "14 days a month"])
+    document = add(mary, fax).json()["id"]
+    reader.run_once()
+    listed = mary.client.get(mary.path).json()["documents"]
+    assert next(d["covered"] for d in listed if d["id"] == document) == [2]
+    wrong = {"document_id": document, "page": 2, "quote": "14 days a month", "value": "14"}
+    assert mary.act(MIGRAINE, "proof", **wrong).status_code == 422
+    monkeypatch.undo()
+    client = signed_in("marcus")
+    pages = f"{mary.path}/documents/{document}/pages"
+    assert client.get(f"{pages}/1").status_code == 200
+    assert client.get(f"{pages}/2").status_code == 403
+    newest_entry = client.get("/api/activity?area=access").json()["entries"][0]
+    assert (newest_entry["action"], newest_entry["result"]) == ("other_page_opened", "refused")
+
+
+def test_a_manager_cannot_open_an_unreadable_file(
+    mary: Desk, reader: Reader, signed_in: SignIn, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    document = add(mary, one_page([])).json()["id"]
+    reader.run_once()
+    monkeypatch.undo()
+    page = f"{mary.path}/documents/{document}/pages/1/picture"
+    assert signed_in("marcus").get(page).status_code == 403
+
+
+def test_files_from_strangers_are_not_read(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def never(*_: Any, **__: Any) -> None:
+        raise AssertionError("the form was read")
+
+    monkeypatch.setattr("starlette.requests.Request.form", never)
+    answer = client.post(f"/api/requests/{uuid4()}/documents", files={"file": ("a", b"x" * 100)})
+    assert answer.status_code == 401
+
+
+def test_waiting_files_have_a_limit(mary: Desk) -> None:
+    codes = [add(mary, one_page([MARY, str(n)])).status_code for n in range(MOST_WAITING + 1)]
+    assert codes == [201] * MOST_WAITING + [429]
+
+
+def test_the_parser_answers_over_its_socket() -> None:
+    with tempfile.TemporaryDirectory(dir="/tmp") as folder:
+        place = Path(folder) / "s"
+        Thread(target=serve, args=(place,), daemon=True).start()
+        while not place.exists():
+            sleep(0.01)
+        pages = ask_parser(place, one_page([MARY]))
+        assert MARY.split("  ")[0] in pages[0].text
+        with pytest.raises(CannotRead):
+            ask_parser(place, b"%PDF-1.4 broken")
+
+
+def test_a_file_swapped_on_disk_is_refused(settings: Settings) -> None:
+    files = DiskFiles(settings.files_dir, settings.app_keys / "file_keys")
+    name = uuid4()
+    files.save(name, b"swapped")
+    with pytest.raises(ValueError, match="not the one"):
+        files.read(name, files.key_name, hashlib.sha256(b"saved").digest())
+
+
+def test_a_refused_copy_leaves_nothing_behind(
+    mary: Desk, reader: Reader, owner: psycopg.Connection[Any]
+) -> None:
+    page = one_page([MARY])
+    assert [add(mary, page).status_code for _ in range(2)] == [201, 409]
+    left = "select object_key from stored_file where state = 'saving'"
+    row = owner.execute(left).fetchone()
+    assert row
+    reader.files.save(row["object_key"], b"half")
+    reader.clean_up()
+    assert owner.execute(left).fetchone()
+    owner.execute(
+        "update stored_file set created_at = now() - interval '2 hours' where state = 'saving'"
+    )
+    reader.clean_up()
+    assert not owner.execute(left).fetchone()
+    assert not reader.files.exists(row["object_key"])
+
+
+def test_clinics_take_turns(mary: Desk, owner: psycopg.Connection[Any]) -> None:
+    for n in range(2):
+        add(mary, one_page([MARY, str(n)]))
+    owner.execute("update job set state = 'done' where id = (select min(id::text)::uuid from job)")
+    owner.execute(
+        """insert into job (clinic_id, kind, patient_id, same_work_key, run_after)
+           select clinic_id, 'read_document', id, 'other', now() - interval '1 second'
+           from patient where name = 'Otto Other'"""
+    )
+    owner.execute(
+        "update job set run_after = now() - interval '1 hour' where state = 'waiting' and same_work_key <> 'other'"
+    )
+    claimed = owner.execute(CLAIM).fetchone()
+    assert claimed
+    assert claimed["request_id"] is None

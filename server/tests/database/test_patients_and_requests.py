@@ -27,6 +27,13 @@ REFUSED = {
         ADD_PROOF % "john_note",
         ADD_PROOF % "unchecked",
         DECIDE % "dana",
+        "update request set status = 'ready' where id = '{mary_request}'",
+        "update request set status = 'sent' where id = '{mary_request}'",
+        "update request set status = 'needs_review' where id = '{william_request}'",
+        "update request set status = 'approved' where id = '{william_request}'",
+        """insert into proof (request_id, item_id, patient_id, clinic_id, fhir_ref, found_by, state, decided_by, decided_at)
+           values ('{mary_request}', '{pain}', '{mary}', '{clinic}', 'made/up', 'person', 'accepted', '{priya}', now())""",
+        "create temporary table request (id uuid)",
         "update request set patient_id = '{john}' where id = '{mary_request}'",
         "update request set assigned_to = '{olive}' where id = '{mary_request}'",
         "update item_result set settled_by = '{dana}', settled_at = now() where request_id = '{mary_request}'",
@@ -68,7 +75,6 @@ ALLOWED = {
         ACCEPT % "priya",
         ADD_PROOF % "mary_note",
         DECIDE % "priya",
-        "update request set status = 'ready' where id = '{mary_request}'",
         "update item_result set status = 'not_needed', settle_note = 'x', settled_by = '{priya}', settled_at = now() where request_id = '{mary_request}'",
     ],
     "marcus": [
@@ -173,3 +179,10 @@ def test_what_was_sent_is_locked(caller: Caller) -> None:
     assert caller.is_refused(
         "update item_result set status = 'missing', settled_by = null, settled_at = null where request_id = '{william_request}'"
     )
+
+
+def test_a_new_try_needs_a_history_entry(caller: Caller) -> None:
+    command = "select start_next_try('{patricia_request}', '{{}}'::uuid[])"
+    caller.become("priya")
+    assert caller.is_refused(command, history=False)
+    assert caller.run(command)

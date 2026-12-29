@@ -5,11 +5,12 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from prior_auth.access import people, sign_in_routes
-from prior_auth.api.context import Services
+from prior_auth.api.context import SESSION_COOKIE, Services, find_person, source_of
 from prior_auth.audit import routes as activity
 from prior_auth.checklists import library
 from prior_auth.checklists import routes as checklists
@@ -59,6 +60,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Another site cannot send this header, so it cannot act for someone who is signed in.
         if request.method not in SAFE_METHODS and request.headers.get("x-prior-auth") != "1":
             return JSONResponse({"detail": "This request did not come from the app."}, 403)
+        # A form is read before the route checks who is asking, so files from strangers stop here.
+        if request.headers.get("content-type", "").startswith("multipart/"):
+            who = await run_in_threadpool(
+                find_person,
+                app.state.services,
+                request.cookies.get(SESSION_COOKIE),
+                source_of(request),
+            )
+            if not who:
+                return JSONResponse({"detail": "Sign in to continue."}, 401)
         try:
             response = await call_next(request)
         except Exception as error:

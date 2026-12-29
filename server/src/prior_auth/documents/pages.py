@@ -7,6 +7,7 @@ import io
 import json
 import multiprocessing
 import resource
+import threading
 import warnings
 from multiprocessing.connection import Connection
 from typing import Any, NamedTuple
@@ -15,6 +16,8 @@ MOST_PAGES = 100
 SECONDS = 90
 MEMORY = 1_500_000_000
 WIDEST = 1700
+LARGEST = 160_000_000
+LONGEST_PAGE = 200_000
 
 
 class CannotRead(Exception):
@@ -45,13 +48,15 @@ def read_pages(content: bytes) -> list[Page]:
     child = multiprocessing.get_context("spawn").Process(target=_answer, args=(theirs, content))
     child.start()
     theirs.close()
+    # Stopping the child ends the wait below too, even when it stopped halfway through its answer.
+    limit = threading.Timer(SECONDS, child.kill)
+    limit.start()
     try:
-        if not ours.poll(SECONDS):
-            raise CannotRead("took too long")
-        found: Any = json.loads(ours.recv_bytes())
-    except EOFError:
-        raise CannotRead("the reader stopped") from None
+        found: Any = json.loads(ours.recv_bytes(LARGEST))
+    except EOFError, OSError:
+        raise CannotRead("stopped, too slow or too large") from None
     finally:
+        limit.cancel()
         child.kill()
         child.join()
         ours.close()
@@ -83,6 +88,8 @@ def _pdf(content: bytes) -> list[Page]:
     pages = []
     for page in document:
         text = page.get_textpage().get_text_bounded().replace("\r\n", "\n").replace("\x00", "")
+        if len(text) > LONGEST_PAGE:
+            raise CannotRead
         scale = min(1.8, WIDEST / max(page.get_width(), page.get_height(), 1))
         pages.append(Page(text.strip(), _jpeg(page.render(scale=scale).to_pil())))
     return pages

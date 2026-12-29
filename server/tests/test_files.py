@@ -1,3 +1,4 @@
+import hashlib
 from pathlib import Path
 from uuid import uuid4
 
@@ -7,6 +8,7 @@ from cryptography.exceptions import InvalidTag
 from prior_auth.documents.files import DiskFiles
 
 TEXT = b"Mary Sample, chronic migraine"
+SUM = hashlib.sha256(TEXT).digest()
 
 
 @pytest.fixture
@@ -23,7 +25,7 @@ def on_disk(files: DiskFiles) -> list[Path]:
 def test_saved_file_comes_back(files: DiskFiles) -> None:
     name = uuid4()
     files.save(name, TEXT)
-    assert files.read(name, "k1") == TEXT
+    assert files.read(name, "k1", SUM) == TEXT
     files.remove(name)
     assert not files.exists(name)
 
@@ -42,11 +44,11 @@ def test_changed_or_swapped_file_is_refused(files: DiskFiles) -> None:
     sealed = path.read_bytes()
     path.write_bytes(sealed[:-1] + bytes([sealed[-1] ^ 1]))
     with pytest.raises(InvalidTag):
-        files.read(name, "k1")
+        files.read(name, "k1", SUM)
     files.save(other, TEXT)
     path.write_bytes(next(p for p in on_disk(files) if p != path).read_bytes())
     with pytest.raises(InvalidTag):
-        files.read(name, "k1")
+        files.read(name, "k1", SUM)
 
 
 def test_new_key_for_new_files_and_old_files_still_open(files: DiskFiles, tmp_path: Path) -> None:
@@ -57,4 +59,4 @@ def test_new_key_for_new_files_and_old_files_still_open(files: DiskFiles, tmp_pa
     later = DiskFiles(files.folder, keys)
     later.save(new, TEXT)
     assert later.key_name == "k2"
-    assert later.read(old, "k1") == later.read(new, "k2") == TEXT
+    assert later.read(old, "k1", SUM) == later.read(new, "k2", SUM) == TEXT

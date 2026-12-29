@@ -41,9 +41,19 @@ def test_upload_is_used_only_after_the_reader_clears_it(caller: Caller) -> None:
     caller.become("priya")
     assert caller.run(ADD_FILE % ("clinic", "mary", "document", "application/pdf", "saving"))
     assert caller.run(ADD_DOCUMENT % ("priya", "checking"))
-    assert caller.run("update document set usable = 'wrong_patient' where id = '{unchecked}'")
     caller.become("reader")
     assert caller.run("update document set usable = 'yes' where id = '{unchecked}'")
+    assert caller.is_refused(
+        "update document set usable = 'wrong_patient' where id = '{unchecked}'"
+    )
+
+
+def test_the_reader_never_overrules_a_person(caller: Caller) -> None:
+    caller.become("priya")
+    assert caller.run("update document set usable = 'wrong_patient' where id = '{unchecked}'")
+    caller.become("reader")
+    assert caller.is_refused("update document set usable = 'yes' where id = '{unchecked}'")
+    assert caller.is_refused("update document set signed = 'yes' where id = '{mary_note}'")
 
 
 def test_reader_cannot_open_packages(caller: Caller) -> None:

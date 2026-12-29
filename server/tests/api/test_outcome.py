@@ -171,3 +171,54 @@ def test_administrators_see_no_package(signed_in: SignIn) -> None:
     path = Desk(signed_in("dana"), WILLIAM).path
     client = signed_in("alex")
     assert client.get(f"{path}/package/1/pages/1").status_code == 403
+
+
+def test_an_unchanged_package_is_not_built_twice(signed_in: SignIn) -> None:
+    desk = Desk(signed_in("priya"), GEORGE)
+    desk.send("/package")
+    assert desk.send("/package").status_code == 200
+    assert desk.data["package"]["number"] == 1
+
+
+def test_a_page_behind_an_item_not_needed_stays_out(signed_in: SignIn) -> None:
+    desk = Desk(signed_in("priya"), GEORGE)
+    for item in desk.data["items"]:
+        desk.act(item["title"], "reopen")
+        desk.act(item["title"], "not-needed", reason="Does not apply")
+    assert desk.data["request"]["status"] == "ready"
+    desk.send("/package")
+    pages = words(desk.client.get(f"{desk.path}/package/1/file").content)
+    assert not any("From the patient's record" in page for page in pages)
+
+
+def test_the_longest_allowed_text_still_fits() -> None:
+    long = "W" * 40 + " "
+    request = {
+        "name": "N" * 120, "born": date(1951, 8, 22), "mrn": "1", "clinic": "C" * 120, "round": "first",
+        "planned_on": None, "treatment": "T" * 120, "payer": "P" * 120, "region": "R", "policy": "L1",
+        "checklist": 1, "is_retry": True, "earlier_number": "9" * 60,
+    }  # fmt: skip
+    answers = [
+        {"wording": long * 48, "status": "not_needed", "reason": "x" * 300, "proofs": []},
+        {"wording": "a\n" * 1000, "status": "not_needed", "reason": "y", "proofs": []},
+    ]
+    assert build(Contents(request, answers), [], {}, made_up=True)[1] > 2
+
+
+def test_history_and_older_activity_are_recorded(signed_in: SignIn) -> None:
+    desk = Desk(signed_in("marcus"), WILLIAM)
+
+    def newest() -> list[str]:
+        entries = desk.client.get("/api/activity").json()["entries"]
+        return [entry["action"] for entry in entries[:2]]
+
+    desk.client.get(f"{desk.path}/history")
+    assert newest()[0] == "history_opened"
+    desk.client.get("/api/activity?before=999999999")
+    assert newest()[:2] == ["activity_viewed", "activity_viewed"]
+
+
+def test_an_unknown_item_leaves_no_entry(signed_in: SignIn) -> None:
+    desk = Desk(signed_in("priya"), "John Doe")
+    path = f"/items/{desk.data['request']['id']}/reject"
+    assert desk.send(path, why="other_topic").status_code == 404

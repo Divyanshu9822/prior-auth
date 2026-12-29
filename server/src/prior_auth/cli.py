@@ -9,6 +9,7 @@ from prior_auth.audit.chain import check_chains
 from prior_auth.clinics.setup import set_up_clinic
 from prior_auth.config import Settings
 from prior_auth.demo.seed import load_demo
+from prior_auth.documents.parser import serve
 from prior_auth.documents.reader import keep_reading
 from prior_auth.keys import create_keys
 from prior_auth.migrate import migrate
@@ -32,12 +33,18 @@ def check_history(settings: Settings, seen: str | None) -> None:
     print(f"Keep this code outside the system and pass it with --seen next time: {found.newest}")
 
 
+def open_files(settings: Settings) -> None:
+    """Needs no key and no database, so it is started without them."""
+    serve(settings.parser_socket)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="prior-auth", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("keys", help="create passwords and keys if they are missing")
     commands.add_parser("migrate", help="bring the database up to date")
     commands.add_parser("read-files", help="turn added files into pages, until stopped")
+    commands.add_parser("open-files", help="the locked-away part that opens added files")
     commands.add_parser("load-demo", help="add the made-up clinic, only in demo mode")
     check = commands.add_parser("check-history", help="look for changed or missing entries")
     check.add_argument("--seen", help="the code printed by the last check")
@@ -56,6 +63,8 @@ def main() -> None:
             migrate(settings)
         case "read-files":
             keep_reading(settings)
+        case "open-files":
+            open_files(settings)
         case "load-demo":
             load_demo(settings)
         case "check-history":

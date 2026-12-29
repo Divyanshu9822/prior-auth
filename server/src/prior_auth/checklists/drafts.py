@@ -12,19 +12,21 @@ from fastapi import HTTPException
 from psycopg.errors import CheckViolation, InsufficientPrivilege, RestrictViolation
 from pydantic import BaseModel, Field, StringConstraints
 
-from prior_auth.api.context import Person, Services, note
+from prior_auth.api.context import ONE_LINE, Person, Services, note
 from prior_auth.db import Conn, acting_as
 
 BY_HAND = "Added by staff. The policy's own text was not copied."
 
 
-def text(longest: int) -> Any:
-    return StringConstraints(strip_whitespace=True, min_length=1, max_length=longest)
+def text(longest: int, pattern: str | None = ONE_LINE) -> Any:
+    return StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=longest, pattern=pattern
+    )
 
 
 Name = Annotated[str, text(120)]
 Heading = Annotated[str, text(80)]
-Sentence = Annotated[str, text(2000)]
+Sentence = Annotated[str, text(2000, None)]
 
 
 class PolicyVersion(BaseModel):

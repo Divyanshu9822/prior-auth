@@ -7,13 +7,15 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, StringConstraints
 
-from prior_auth.api.context import Shared, note
+from prior_auth.api.context import ONE_LINE, Shared, note
 from prior_auth.db import acting_as
 from prior_auth.requests.review_routes import Specialist
 
 router = APIRouter(tags=["requests"])
 
-Line = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+Line = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120, pattern=ONE_LINE)
+]
 
 
 class NewRequest(BaseModel):
@@ -49,11 +51,14 @@ def start(new: NewRequest, shared: Shared, person: Specialist) -> dict[str, UUID
             )
         patient, request = found["id"] if found else uuid4(), uuid4()
         if not found:
-            conn.execute(
+            made = conn.execute(
                 """insert into patient (id, clinic_id, ehr_id, mrn, name, born)
-                   values (%s, %s, %s, %s, %s, %s)""",
+                   values (%s, %s, %s, %s, %s, %s)
+                   on conflict (clinic_id, mrn) do nothing returning id""",
                 [patient, person.clinic_id, f"by-hand-{patient}", new.mrn, new.name, new.born],
-            )
+            ).fetchone()
+            if not made:
+                raise HTTPException(409, "Someone just added this record number. Try again.")
         conn.execute(
             """insert into request (id, clinic_id, patient_id, treatment, region, round, planned_on,
                  approval_needed, approval_reason, status, checklist_version_id, assigned_to)

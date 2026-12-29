@@ -24,11 +24,14 @@ create function working_days(from_day date, to_day date, for_clinic uuid) return
 return (select count(*) from generate_series(from_day + 1, to_day, interval '1 day') d
   where extract(isodow from d) < 6 and not exists (select from closed_day c where c.clinic_id = for_clinic and c.day = d::date));
 
--- Proof can only come from a page that passed the name and birth date check.
+-- Proof can only come from a page that carries the patient's own name and birth date.
 create function only_checked_pages() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
 begin
-  if new.document_id is not null and new.state <> 'rejected' and (select usable from document where id = new.document_id) <> 'yes' then
-    raise exception 'this file has not passed its checks' using errcode = 'restrict_violation';
+  if new.document_id is not null and new.state <> 'rejected' and not exists (
+    select from document d join document_page p on p.document_id = d.id
+    where d.id = new.document_id and p.number = new.page_number and d.usable = 'yes' and p.cleared
+  ) then
+    raise exception 'this page has not passed its checks' using errcode = 'restrict_violation';
   end if;
   return new;
 end $$;
@@ -63,11 +66,16 @@ end $$;
 create trigger settling_needs_proof before insert or update on item_result for each row when (new.settled_by is not null) execute function settling_needs_proof();
 
 -- A package is built when every item is settled, the newest one is sent, and an answer comes only after that.
-create function in_order() returns trigger language plpgsql as $$
+-- These rules look at what was really saved, never only at the status, because the application can change the status.
+create function all_settled(wanted uuid) returns boolean language sql stable security definer set search_path = public, pg_temp
+return exists (select from item_result where request_id = wanted)
+  and not exists (select from item_result where request_id = wanted and settled_by is null and status <> 'not_needed');
+revoke all on function all_settled from public;
+
+create function in_order() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
 declare now_at text := (select status from request where id = new.request_id);
 begin
-  if not starts_with(current_user, 'app_') then return new; end if;
-  if now_at is distinct from (case tg_table_name when 'decision' then 'sent' else 'ready' end) then
+  if now_at is distinct from (case tg_table_name when 'decision' then 'sent' else 'ready' end) or not all_settled(new.request_id) then
     raise exception 'this step does not come next' using errcode = 'restrict_violation';
   end if;
   if tg_table_name = 'submission' and exists (
@@ -78,15 +86,33 @@ begin
   end if;
   return new;
 end $$;
-create trigger in_order before insert on package for each row execute function in_order();
-create trigger in_order before insert on submission for each row execute function in_order();
-create trigger in_order before insert on decision for each row execute function in_order();
+create trigger in_order before insert on package for each row when (starts_with(current_user, 'app_')) execute function in_order();
+create trigger in_order before insert on submission for each row when (starts_with(current_user, 'app_')) execute function in_order();
+create trigger in_order before insert on decision for each row when (starts_with(current_user, 'app_')) execute function in_order();
+
+create function status_follows_work() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  was_sent boolean := exists (select from submission where request_id = new.id);
+  answer text := (select outcome from decision where request_id = new.id);
+begin
+  if old.status = 'closed' or not (case
+    when new.status = 'closed' then true
+    when new.status = 'sent' then was_sent and answer is null
+    when new.status in ('approved', 'partly_approved', 'not_approved', 'rejected') then answer is not distinct from new.status
+    when new.status = 'ready' then not was_sent and all_settled(new.id)
+    else not was_sent
+  end) then
+    raise exception 'the request cannot move to this status' using errcode = 'restrict_violation';
+  end if;
+  return new;
+end $$;
+create trigger status_follows_work before update on request for each row
+  when (starts_with(current_user, 'app_') and old.status is distinct from new.status) execute function status_follows_work();
 
 -- What was sent stays as it was sent.
-create function sent_is_locked() returns trigger language plpgsql as $$
+create function sent_is_locked() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
 begin
-  if starts_with(current_user, 'app_') and current_user <> 'app_retention'
-    and exists (select from request where id = new.request_id and status in ('sent', 'approved', 'partly_approved', 'not_approved', 'rejected', 'closed')) then
+  if exists (select from submission where request_id = new.request_id) or (select status from request where id = new.request_id) = 'closed' then
     raise exception 'this request was sent and can no longer change' using errcode = 'restrict_violation';
   end if;
   return new;
@@ -95,6 +121,6 @@ do $$
 declare t text;
 begin
   foreach t in array array['item_result', 'proof', 'doctor_question', 'doctor_question_item'] loop
-    execute format('create trigger sent_is_locked before insert or update on %I for each row execute function sent_is_locked()', t);
+    execute format('create trigger sent_is_locked before insert or update on %I for each row when (starts_with(current_user, ''app_'')) execute function sent_is_locked()', t);
   end loop;
 end $$;

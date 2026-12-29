@@ -18,6 +18,9 @@ services:
   api:
     extends: { file: compose.yaml, service: api }
     environment: *demo
+  parser:
+    extends: { file: compose.yaml, service: parser }
+    environment: *demo
   reader:
     extends: { file: compose.yaml, service: reader }
     environment: *demo
@@ -29,6 +32,8 @@ services:
 
 networks:
   inside: { internal: true }
+  data: { internal: true }
+  files: { internal: true }
   outside:
 
 volumes:
@@ -39,3 +44,4 @@ volumes:
   mail-keys:
   db:
   files:
+  parser:

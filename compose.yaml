@@ -5,12 +5,14 @@ x-locked-down: &locked-down
   read_only: true
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
+  pids_limit: 200
+  mem_limit: 1g
 
 x-server: &server
   <<: *locked-down
   image: prior-auth-server
   build: server
-  tmpfs: [/tmp]
+  tmpfs: ["/tmp:size=300m"]
   environment: &settings
     PRIOR_AUTH_MODE: real
     PRIOR_AUTH_SITE_URL: ${SITE_URL:-http://localhost:8080}
@@ -29,12 +31,14 @@ services:
     <<: *locked-down
     image: postgres:19-trixie
     user: postgres
+    # The longer form of an error can quote a patient's row.
+    command: postgres -c log_error_verbosity=terse
     environment:
       POSTGRES_DB: prior_auth
       POSTGRES_PASSWORD_FILE: /keys/owner/password
     tmpfs: [/tmp, "/var/run/postgresql:uid=999,gid=999"]
     volumes: [db:/var/lib/postgresql, owner-keys:/keys/owner:ro]
-    networks: [inside]
+    networks: [data, files]
     restart: unless-stopped
     depends_on:
       keys: { condition: service_completed_successfully }
@@ -48,14 +52,14 @@ services:
     <<: *server
     command: prior-auth migrate
     volumes: [owner-keys:/keys/owner:ro, app-keys:/keys/app:ro, api-keys:/keys/api:ro, reader-keys:/keys/reader:ro]
-    networks: [inside]
+    networks: [data]
     depends_on:
       db: { condition: service_healthy }
 
   api:
     <<: *server
     volumes: [app-keys:/keys/app:ro, api-keys:/keys/api:ro, files:/data/files, "./library:/library:ro"]
-    networks: [inside]
+    networks: [inside, data]
     restart: unless-stopped
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -65,16 +69,30 @@ services:
       start_period: 30s
       start_interval: 1s
 
-  # Opens files from outside, so it has its own login and can reach nothing but the database.
+  # Opens files from outside. It has no network, no keys and no stored files, so a harmful file gets nothing.
+  parser:
+    <<: *server
+    command: prior-auth open-files
+    network_mode: none
+    volumes: [parser:/run/parser]
+    mem_limit: 2g
+    restart: unless-stopped
+    healthcheck:
+      test: test -S /run/parser/socket
+      interval: 30s
+      start_period: 30s
+      start_interval: 1s
+
+  # Takes added files from the queue, has them opened, and checks who they are about.
   reader:
     <<: *server
     command: prior-auth read-files
-    volumes: [app-keys:/keys/app:ro, reader-keys:/keys/reader:ro, files:/data/files]
-    networks: [inside]
-    mem_limit: 2g
+    volumes: [app-keys:/keys/app:ro, reader-keys:/keys/reader:ro, files:/data/files, parser:/run/parser]
+    networks: [files]
     restart: unless-stopped
     depends_on:
       migrate: { condition: service_completed_successfully }
+      parser: { condition: service_healthy }
 
   web:
     <<: *locked-down
@@ -114,6 +132,8 @@ services:
 networks:
   # No way out to the internet from here.
   inside: { internal: true }
+  data: { internal: true }
+  files: { internal: true }
   outside:
 
 volumes:
@@ -124,3 +144,4 @@ volumes:
   mail-keys:
   db:
   files:
+  parser:

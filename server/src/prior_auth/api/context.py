@@ -18,6 +18,9 @@ from prior_auth.documents.files import FileStore
 
 SESSION_COOKIE = "prior_auth_session"
 
+# For names and titles. A line break in one could make a page of the package impossible to lay out.
+ONE_LINE = r"^[^\r\n]*$"
+
 
 @dataclass(frozen=True, slots=True)
 class Services:

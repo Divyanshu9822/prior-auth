@@ -20,12 +20,12 @@ def _ways_to_write(born: date) -> list[str]:
     ]  # fmt: skip
 
 
-def names_patient(pages: list[str], name: str, born: date) -> bool:
-    """One page must carry both the full name and the birth date."""
+def pages_naming(pages: list[str], name: str, born: date) -> list[bool]:
+    """For each page: does it carry both the full name and the birth date? A fax can mix two patients."""
     wanted = set(_plain(name).split())
     dates = _ways_to_write(born)
+    found = []
     for page in pages:
         text = f" {_plain(page)} "
-        if wanted <= set(text.split()) and any(f" {day} " in text for day in dates):
-            return True
-    return False
+        found.append(wanted <= set(text.split()) and any(f" {day} " in text for day in dates))
+    return found

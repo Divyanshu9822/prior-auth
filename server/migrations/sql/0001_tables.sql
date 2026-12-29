@@ -275,6 +275,7 @@ create table document_page (
   number int not null,
   body text not null,
   handwritten boolean not null default false,
+  cleared boolean not null default false,
   reader text not null,
   image_file_id uuid unique,
   primary key (document_id, number),
@@ -308,6 +309,7 @@ create table job (
 );
 create index on job (run_after, id) where state = 'waiting';
 create index on job (request_id);
+create index on job (clinic_id, created_at) where state = 'done';
 create index on job (lease_until) where state = 'running';
 
 create table ai_run (

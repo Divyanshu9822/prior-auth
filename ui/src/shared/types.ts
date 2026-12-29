@@ -204,6 +204,8 @@ export interface Doc {
   usable: "checking" | "yes" | "wrong_patient" | "entered_in_error" | "unreadable";
   source: "ehr" | "upload";
   pages: number;
+  /** Pages that do not name this patient. */
+  covered: number[];
 }
 
 export type Method = "portal" | "fax" | "mail" | "esmd";

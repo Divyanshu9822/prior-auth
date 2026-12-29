@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from prior_auth.documents.identity import names_patient
+from prior_auth.documents.identity import pages_naming
 
 BORN = date(1951, 8, 2)
 
@@ -18,7 +18,7 @@ BORN = date(1951, 8, 2)
     ],
 )
 def test_finds_the_patient(page: str) -> None:
-    assert names_patient(["cover page", page], "Mary Sample", BORN)
+    assert pages_naming(["cover page", page], "Mary Sample", BORN) == [False, True]
 
 
 @pytest.mark.parametrize(
@@ -32,8 +32,8 @@ def test_finds_the_patient(page: str) -> None:
     ],
 )
 def test_almost_is_not_enough(page: str) -> None:
-    assert not names_patient([page], "Mary Sample", BORN)
+    assert pages_naming([page], "Mary Sample", BORN) == [False]
 
 
 def test_name_and_date_must_share_a_page() -> None:
-    assert not names_patient(["Mary Sample", "8/2/1951"], "Mary Sample", BORN)
+    assert pages_naming(["Mary Sample", "8/2/1951"], "Mary Sample", BORN) == [False, False]
