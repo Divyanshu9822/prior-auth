@@ -1,0 +1,34 @@
+# The demo: a made-up clinic, with its own database, files, keys and accounts.
+name: prior-auth-demo
+
+x-demo: &demo
+  PRIOR_AUTH_MODE: demo
+
+services:
+  keys:
+    extends: { file: compose.yaml, service: keys }
+    environment: *demo
+  db:
+    extends: { file: compose.yaml, service: db }
+  migrate:
+    extends: { file: compose.yaml, service: migrate }
+    environment: *demo
+    command: sh -c "prior-auth migrate && prior-auth load-demo"
+    volumes: [files:/data/files]
+  api:
+    extends: { file: compose.yaml, service: api }
+    environment: *demo
+  web:
+    extends: { file: compose.yaml, service: web }
+  mail:
+    extends: { file: compose.yaml, service: mail }
+
+networks:
+  inside: { internal: true }
+  outside:
+
+volumes:
+  owner-keys:
+  app-keys:
+  db:
+  files:

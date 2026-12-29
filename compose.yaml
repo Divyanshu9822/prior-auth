@@ -1,0 +1,107 @@
+# The real app, starting empty. For the ready-made demo use compose.demo.yaml.
+name: prior-auth
+
+x-locked-down: &locked-down
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-server: &server
+  <<: *locked-down
+  image: prior-auth-server
+  build: server
+  tmpfs: [/tmp]
+  environment: &settings
+    PRIOR_AUTH_MODE: real
+    PRIOR_AUTH_SITE_URL: ${SITE_URL:-http://localhost:8080}
+
+services:
+  # Makes every password and key on the first start, then exits.
+  keys:
+    <<: *server
+    command: prior-auth keys
+    user: root
+    cap_add: [CHOWN]
+    network_mode: none
+    volumes: [owner-keys:/keys/owner, app-keys:/keys/app]
+
+  db:
+    <<: *locked-down
+    image: postgres:18-trixie
+    user: postgres
+    environment:
+      POSTGRES_DB: prior_auth
+      POSTGRES_PASSWORD_FILE: /keys/owner/password
+    tmpfs: [/tmp, "/var/run/postgresql:uid=999,gid=999"]
+    volumes: [db:/var/lib/postgresql, owner-keys:/keys/owner:ro]
+    networks: [inside]
+    restart: unless-stopped
+    depends_on:
+      keys: { condition: service_completed_successfully }
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U postgres
+      interval: 2s
+      retries: 60
+
+  # Brings the database up to date, then exits. The only part that gets the owner's password.
+  migrate:
+    <<: *server
+    command: prior-auth migrate
+    volumes: [owner-keys:/keys/owner:ro, app-keys:/keys/app:ro]
+    networks: [inside]
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *server
+    volumes: [app-keys:/keys/app:ro, files:/data/files]
+    networks: [inside]
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: python -c "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/health')"
+      interval: 30s
+      start_period: 30s
+      start_interval: 1s
+
+  web:
+    <<: *locked-down
+    image: prior-auth-ui
+    build: ui
+    tmpfs: ["/config:uid=10001", "/data:uid=10001"]
+    ports: ["127.0.0.1:${PORT:-8080}:8080"]
+    networks: [inside, outside]
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: wget -qO /dev/null http://127.0.0.1:8080/api/health
+      interval: 30s
+      start_period: 30s
+      start_interval: 1s
+
+  # Catches every email so none leaves this computer. Read them at http://localhost:8025.
+  mail:
+    <<: *locked-down
+    image: axllent/mailpit:v1.35
+    user: "10001"
+    environment:
+      MP_DISABLE_VERSION_CHECK: "true"
+      MP_MAX_MESSAGES: 200
+      MP_ALLOWED_HOSTS: localhost,127.0.0.1
+    tmpfs: [/tmp]
+    ports: ["127.0.0.1:${MAIL_PORT:-8025}:8025"]
+    networks: [inside, outside]
+    restart: unless-stopped
+
+networks:
+  # No way out to the internet from here.
+  inside: { internal: true }
+  outside:
+
+volumes:
+  owner-keys:
+  app-keys:
+  db:
+  files:
