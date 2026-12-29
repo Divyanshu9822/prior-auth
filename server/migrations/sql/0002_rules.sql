@@ -20,7 +20,7 @@ begin
 end $$;
 create trigger fixed before insert or update or delete on checklist_item for each row execute function refuse_item_change();
 
-create function working_days(from_day date, to_day date, for_clinic uuid) returns bigint language sql stable
+create function working_days(from_day date, to_day date, for_clinic uuid) returns bigint language sql stable strict
 return (select count(*) from generate_series(from_day + 1, to_day, interval '1 day') d
   where extract(isodow from d) < 6 and not exists (select from closed_day c where c.clinic_id = for_clinic and c.day = d::date));
 
