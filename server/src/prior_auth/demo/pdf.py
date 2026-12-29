@@ -1,4 +1,4 @@
-"""A one-page PDF, enough to stand in for a package until the demo builds real ones."""
+"""A one-page PDF, for the demo's sample files."""
 
 from textwrap import wrap
 

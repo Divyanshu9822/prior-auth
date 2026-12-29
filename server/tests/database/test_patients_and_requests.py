@@ -106,8 +106,8 @@ def test_worker_without_a_clinic_sees_nothing(caller: Caller) -> None:
 
 
 def test_package_cannot_hold_another_patients_file(caller: Caller) -> None:
-    command = """insert into package (request_id, patient_id, clinic_id, number, file_id, built_by)
-      values ('{mary_request}', '{mary}', '{clinic}', 1, '{%s}', '{priya}')"""
+    command = """insert into package (request_id, patient_id, clinic_id, number, file_id, pages, fingerprint, built_by)
+      values ('{mary_request}', '{mary}', '{clinic}', 1, '{%s}', 1, 'seal', '{priya}')"""
     caller.conn.execute("reset role")
     assert caller.is_refused(command % "john_package", history=False)
     assert not caller.is_refused(command % "mary_package", history=False)

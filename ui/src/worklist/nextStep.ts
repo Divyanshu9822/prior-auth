@@ -2,6 +2,7 @@ import {
   CircleAlert,
   CircleCheck,
   CircleDashed,
+  CircleMinus,
   CircleX,
   Clock,
   type LucideIcon,
@@ -27,6 +28,7 @@ const BADGES: Record<Status, Badge> = {
   partly_approved: ["Partly approved", "warn", CircleAlert],
   not_approved: ["Not approved", "bad", CircleX],
   rejected: ["Form rejected", "bad", CircleX],
+  closed: ["Closed", "quiet", CircleMinus],
 };
 
 export const badgeOf = (r: WorkItem): Badge =>
@@ -76,6 +78,8 @@ export function nextStep(r: WorkItem, today: string): [step: string, why: string
     case "new":
     case "searching":
       return ["Nothing yet", "The record is being read"];
+    case "closed":
+      return ["Nothing to do", "This request is closed"];
     case "ready":
       return ["Build and send the package", "Every item is confirmed"];
     case "sent": {

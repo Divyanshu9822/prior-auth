@@ -1,4 +1,4 @@
-import { Check, FileText } from "lucide-react";
+import { Check, CircleCheck, FileText } from "lucide-react";
 
 import { showDay } from "../shared/dates";
 import { Notice } from "../shared/Notice";
@@ -60,6 +60,12 @@ export function Finding(props: Props) {
         {item.question && !isDone(item) && (
           <Notice tone="info">
             Asked on {item.asked_on && showDay(item.asked_on)}: {item.question}
+          </Notice>
+        )}
+        {!isDone(item) && data.previous?.reasons && (
+          <Notice tone="info">
+            Look at this again. The answer on {showDay(data.previous.decided_on)} said:{" "}
+            {data.previous.reasons}
           </Notice>
         )}
         {item.status === "missing" && !isDone(item) && item.looked_in.length > 0 && (
@@ -161,9 +167,11 @@ function Actions({ item, data, proof, send, path, onForm, onFinished }: Props & 
     return (
       <footer>
         <span className="soft">
-          {data.request.sent_on
-            ? "This request was sent, so the checklist is locked."
-            : "Only a specialist can change the checklist."}
+          {data.request.status === "closed"
+            ? "This request is closed."
+            : data.request.sent_on
+              ? "This request was sent, so the checklist is locked."
+              : "Only a specialist can change the checklist."}
         </span>
       </footer>
     );
@@ -190,7 +198,7 @@ function Actions({ item, data, proof, send, path, onForm, onFinished }: Props & 
       {isDone(item) ? (
         item.settled_by ? (
           <>
-            <span className="soft">Confirmed by {item.settled_by}</span>
+            <Status text={`Confirmed by ${item.settled_by}`} tone="good" icon={CircleCheck} />
             <button className="btn" disabled={busy} onClick={(e) => void reopen.submit(e)}>
               Reopen
             </button>

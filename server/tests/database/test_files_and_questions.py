@@ -20,7 +20,9 @@ WORKER_CLOSE = "update doctor_question_item set outcome = '%s', closed_at = now(
     [
         ADD_FILE % ("clinic", "mary", "document", "application/zip", "saving"),
         ADD_FILE % ("clinic", "mary", "document", "application/pdf", "ready"),
-        ADD_FILE % ("clinic", "mary", "package", "application/pdf", "saving"),
+        ADD_FILE % ("clinic", "mary", "package", "application/pdf", "ready"),
+        """insert into package (request_id, patient_id, clinic_id, number, file_id, pages, fingerprint, built_by)
+           values ('{mary_request}', '{mary}', '{clinic}', 1, '{mary_package}', 1, 'seal', '{priya}')""",
         ADD_FILE % ("clinic", "otto", "document", "application/pdf", "saving"),
         ADD_FILE % ("other_clinic", "otto", "document", "application/pdf", "saving"),
         ADD_DOCUMENT % ("priya", "yes"),

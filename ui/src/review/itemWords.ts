@@ -1,11 +1,11 @@
 import {
-  Check,
   Circle,
   CircleAlert,
-  CircleDashed,
+  CircleCheck,
+  CircleMinus,
   CircleX,
   Clock,
-  Minus,
+  TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
 
@@ -17,17 +17,17 @@ type Badge = [text: string, tone: Tone, icon: LucideIcon];
 const BADGES: Record<ItemStatus, Badge> = {
   found: ["To confirm", "info", Circle],
   not_met: ["Not met", "bad", CircleX],
-  unclear: ["Unclear", "warn", CircleAlert],
-  missing: ["Missing", "bad", CircleDashed],
-  could_not_check: ["Could not check", "warn", CircleAlert],
-  not_needed: ["Not needed", "quiet", Minus],
+  unclear: ["Unclear", "warn", TriangleAlert],
+  missing: ["Missing", "bad", CircleAlert],
+  could_not_check: ["Could not check", "warn", TriangleAlert],
+  not_needed: ["Not needed", "quiet", CircleMinus],
 };
 
 export const isDone = (item: Item) => item.settled_by !== null || item.status === "not_needed";
 
 export function badgeOf(item: Item): Badge {
   if (item.status === "not_needed") return BADGES.not_needed;
-  if (item.settled_by) return ["Confirmed", "good", Check];
+  if (item.settled_by) return ["Confirmed", "good", CircleCheck];
   if (item.question) return ["Waiting for doctor", "quiet", Clock];
   return BADGES[item.status];
 }

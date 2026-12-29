@@ -1,28 +1,38 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 
 import { api, messageOf } from "../shared/api";
 import { daysBetween, showDay } from "../shared/dates";
 import { EntryTable } from "../shared/EntryTable";
 import { Notice } from "../shared/Notice";
-import { usePerson } from "../shared/session";
+import { hasRole, usePerson } from "../shared/session";
 import { Status } from "../shared/Status";
-import type { Entry, WorkItem } from "../shared/types";
+import type { Entry, OpenRequest, WorkItem } from "../shared/types";
 import { badgeOf, sendBy } from "../worklist/nextStep";
 import { Checklist } from "./Checklist";
+import { DecisionTab } from "./DecisionTab";
+import { PackageTab } from "./PackageTab";
 import { useReview } from "./useReview";
 
-type Tab = "checklist" | "history";
+export type Tab = "checklist" | "package" | "decision" | "history";
 const TABS: [Tab, string][] = [
   ["checklist", "Checklist"],
+  ["package", "Package"],
+  ["decision", "Decision"],
   ["history", "History"],
 ];
 
 export function RequestPage() {
   const { id = "" } = useParams();
-  const [tab, setTab] = useState<Tab>("checklist");
+  return <OneRequest key={id} id={id} />;
+}
+
+function OneRequest({ id }: { id: string }) {
+  const [tab, setTab] = useState<Tab>(
+    useLocation().state === "decision" ? "decision" : "checklist",
+  );
   const { data, error, send } = useReview(id);
 
   if (error && !data)
@@ -34,7 +44,7 @@ export function RequestPage() {
   if (!data) return null;
   return (
     <div className="request">
-      <PatientBar request={data.request} />
+      <PatientBar data={data} tab={tab} onTab={setTab} />
       <div className="views" role="group" aria-label="Request">
         {TABS.map(([name, text]) => (
           <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
@@ -43,13 +53,32 @@ export function RequestPage() {
         ))}
       </div>
       {tab === "checklist" && <Checklist key={id} data={data} send={send} />}
+      {tab === "package" && <PackageTab data={data} send={send} onTab={setTab} />}
+      {tab === "decision" && <DecisionTab key={id} data={data} send={send} onTab={setTab} />}
       {tab === "history" && <History id={id} />}
     </div>
   );
 }
 
-function PatientBar({ request }: { request: WorkItem }) {
-  const { today } = usePerson();
+function PatientBar({
+  data,
+  tab,
+  onTab,
+}: {
+  data: OpenRequest;
+  tab: Tab;
+  onTab: (tab: Tab) => void;
+}) {
+  const { request } = data;
+  const person = usePerson();
+  const { today } = person;
+  const next: Partial<Record<WorkItem["status"], [Tab, string]>> = {
+    ready: ["package", "Build and send"],
+    sent: ["decision", "Record the answer"],
+    not_approved: ["decision", "See the reason"],
+    rejected: ["decision", "See the reason"],
+  };
+  const step = hasRole(person, "specialist") ? next[request.status] : undefined;
   const [text, tone, icon] = badgeOf(request);
   const age = Math.floor(daysBetween(request.born, today) / 365.2425);
   const send = sendBy(request);
@@ -81,6 +110,11 @@ function PatientBar({ request }: { request: WorkItem }) {
         ))}
       </dl>
       <Status text={text} tone={tone} icon={icon} />
+      {step && step[0] !== tab && (
+        <button className="btn main" onClick={() => onTab(step[0])}>
+          {step[1]}
+        </button>
+      )}
     </div>
   );
 }

@@ -1,0 +1,144 @@
+"""Building the package, sending it, recording the answer and trying again."""
+
+import io
+from datetime import date, timedelta
+from typing import Any
+
+import pypdfium2
+import pytest
+
+from tests.api.conftest import SignIn
+from tests.api.test_review import HEADACHE, MIGRAINE, Desk
+
+GEORGE, WILLIAM, PATRICIA = "George Fictional", "William Mock", "Patricia Specimen"
+
+
+def today(desk: Desk) -> date:
+    return date.fromisoformat(desk.client.get("/api/session").json()["person"]["today"])
+
+
+def words(pdf: bytes) -> list[str]:
+    document = pypdfium2.PdfDocument(io.BytesIO(pdf))
+    return [page.get_textpage().get_text_bounded() for page in document]
+
+
+def test_the_package_holds_the_proof_and_nothing_else(signed_in: SignIn) -> None:
+    desk = Desk(signed_in("priya"), GEORGE)
+    assert desk.send("/package").status_code == 200
+    built = desk.data["package"]
+    assert built["current"]
+    file = desk.client.get(f"{desk.path}/package/1/file")
+    assert file.headers["content-type"] == "application/pdf"
+    pages = words(file.content)
+    assert len(pages) == built["pages"]
+    assert all(GEORGE in page and f"of {len(pages)}" in page for page in pages)
+    used = {p["document_id"] for item in desk.data["items"] for p in item["proofs"]}
+    assert len(pages) == 2 + len(used)
+    assert "Proof index" in pages[1]
+    picture = desk.client.get(f"{desk.path}/package/1/pages/1")
+    assert picture.headers["content-type"] == "image/png"
+    assert desk.client.get(f"{desk.path}/package/1/pages/99").status_code == 404
+
+
+def test_a_change_makes_the_package_old(signed_in: SignIn) -> None:
+    desk = Desk(signed_in("priya"), GEORGE)
+    desk.send("/package")
+    desk.act(MIGRAINE, "reopen")
+    assert desk.send("/package").status_code == 409
+    desk.act(MIGRAINE, "confirm")
+    assert not desk.data["package"]["current"]
+    sent = {"method": "fax", "sent_on": str(today(desk))}
+    assert desk.send("/submission", **sent).status_code == 409
+    desk.send("/package")
+    assert desk.data["package"]["number"] == 2
+    assert desk.send("/submission", **sent).status_code == 200
+    assert desk.data["request"]["status"] == "sent"
+    assert not desk.data["can_edit"]
+
+
+def test_nothing_is_sent_without_a_package_or_on_a_wrong_day(signed_in: SignIn) -> None:
+    desk = Desk(signed_in("priya"), GEORGE)
+    now = today(desk)
+    assert desk.send("/submission", method="fax", sent_on=str(now)).status_code == 409
+    desk.send("/package")
+    for day in (now + timedelta(days=1), now - timedelta(days=3)):
+        assert desk.send("/submission", method="fax", sent_on=str(day)).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"outcome": "approved"},
+        {"outcome": "not_approved", "tracking_number": "T1"},
+        {"outcome": "approved", "tracking_number": "T1", "decided_on": "2020-01-01"},
+        {"outcome": "approved", "tracking_number": "T1", "decided_on": "2090-01-01"},
+    ],
+)
+def test_an_answer_needs_its_details(signed_in: SignIn, answer: dict[str, Any]) -> None:
+    desk = Desk(signed_in("dana"), WILLIAM)
+    body = {"decided_on": str(today(desk))} | answer
+    assert desk.send("/decision", **body).status_code == 422
+
+
+def test_an_approval_counts_its_days(signed_in: SignIn) -> None:
+    desk = Desk(signed_in("dana"), WILLIAM)
+    now = today(desk)
+    body = {"outcome": "approved", "tracking_number": "T1", "decided_on": str(now)}
+    assert desk.send("/decision", **body).status_code == 200
+    assert desk.data["decision"]["last_valid_day"] == str(now + timedelta(days=119))
+    assert desk.send("/decision", **body).status_code == 409
+
+
+def test_a_new_try_keeps_the_rest(signed_in: SignIn) -> None:
+    desk = Desk(signed_in("priya"), PATRICIA)
+    old = desk.data
+    wanted = desk.item(HEADACHE)["id"]
+    made = desk.send("/next-try", items=[wanted])
+    assert made.status_code == 201, made.text
+    new = desk.client.get(f"/api/requests/{made.json()['id']}").json()
+    states = {i["title"]: (i["status"], i["settled_by"]) for i in new["items"]}
+    assert states.pop(HEADACHE) == ("found", None)
+    assert all(by for status, by in states.values() if status != "not_needed")
+    assert new["previous"]["reasons"] == old["decision"]["reasons"]
+    assert new["request"]["is_retry"]
+    before = desk.client.get(desk.path).json()
+    assert before["request"]["status"] == "closed"
+    assert before["next_id"] == made.json()["id"]
+    assert before["items"] == old["items"]
+    assert desk.send("/next-try", items=[wanted]).status_code == 409
+
+
+def test_a_new_try_takes_only_its_own_items(signed_in: SignIn) -> None:
+    desk = Desk(signed_in("priya"), PATRICIA)
+    assert desk.send("/next-try", items=[desk.data["request"]["id"]]).status_code == 422
+
+
+def test_date_and_closing(signed_in: SignIn) -> None:
+    desk = Desk(signed_in("dana"), "Karen Testcase")
+    assert desk.data["request"]["ends_too_early"]
+    last = desk.data["decision"]["last_valid_day"]
+    assert desk.send("/planned-date", planned_on=last).status_code == 200
+    assert not desk.data["request"]["ends_too_early"]
+    assert desk.send("/planned-date", planned_on="2020-01-01").status_code == 422
+    assert desk.send("/close", why="treated").status_code == 200
+    found = desk.client.post(
+        "/api/requests/search", json={"view": "all", "text": "Karen Testcase"}
+    ).json()["requests"]
+    assert found == []
+    assert desk.send("/planned-date", planned_on=last).status_code == 409
+
+
+def test_managers_look_but_do_not_act(signed_in: SignIn) -> None:
+    desk = Desk(signed_in("marcus"), WILLIAM)
+    assert desk.client.get(f"{desk.path}/package/1/pages/1").status_code == 200
+    assert desk.client.get(f"{desk.path}/package/1/file").status_code == 403
+    body = {"outcome": "approved", "tracking_number": "T1", "decided_on": str(today(desk))}
+    assert desk.send("/decision", **body).status_code == 403
+    assert desk.send("/close", why="treated").status_code == 403
+    assert desk.send("/package").status_code == 403
+
+
+def test_administrators_see_no_package(signed_in: SignIn) -> None:
+    path = Desk(signed_in("dana"), WILLIAM).path
+    client = signed_in("alex")
+    assert client.get(f"{path}/package/1/pages/1").status_code == 403

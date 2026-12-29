@@ -19,6 +19,8 @@ from prior_auth.demo import sample_routes
 from prior_auth.documents import routes as documents
 from prior_auth.documents.files import DiskFiles
 from prior_auth.migrate import WrongMode
+from prior_auth.packages import routes as packages
+from prior_auth.requests import outcome_routes as outcome
 from prior_auth.requests import review_routes as review
 from prior_auth.requests import routes as requests
 from prior_auth.requests import starting
@@ -80,6 +82,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         starting,
         review,
         documents,
+        packages,
+        outcome,
         checklists,
         library,
         activity,

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { CircleAlert } from "lucide-react";
+import { CircleAlert, ZoomIn, ZoomOut } from "lucide-react";
 import { useState } from "react";
 
 import { api, messageOf } from "../shared/api";
@@ -25,6 +25,7 @@ interface Props {
 
 export function PageViewer(props: Props) {
   const { documents, open, chosen, canUse, onOpen, onUse, onAdd } = props;
+  const [zoom, setZoom] = useState(100);
   const doc = documents.find((one) => one.id === open?.document_id);
   if (!open || !doc)
     return (
@@ -67,6 +68,22 @@ export function PageViewer(props: Props) {
             </option>
           ))}
         </select>
+        <button
+          className="btn square"
+          aria-label="Zoom out"
+          disabled={zoom <= 80}
+          onClick={() => setZoom(zoom - 20)}
+        >
+          <ZoomOut className="icon" aria-hidden />
+        </button>
+        <button
+          className="btn square"
+          aria-label="Zoom in"
+          disabled={zoom >= 160}
+          onClick={() => setZoom(zoom + 20)}
+        >
+          <ZoomIn className="icon" aria-hidden />
+        </button>
         {onAdd && (
           <button className="btn" onClick={onAdd}>
             Add a file
@@ -78,7 +95,7 @@ export function PageViewer(props: Props) {
           </button>
         )}
       </div>
-      <div className="desk" tabIndex={0} role="group" aria-label="Page text">
+      <div className={`desk zoom-${zoom}`} tabIndex={0} role="group" aria-label="Page text">
         {doc.usable === "wrong_patient" ? (
           <Covered key={doc.id} {...props} doc={doc} page={open.page} />
         ) : doc.usable === "checking" ? (

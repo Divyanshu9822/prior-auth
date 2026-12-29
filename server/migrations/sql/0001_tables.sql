@@ -418,6 +418,8 @@ create table package (
   clinic_id uuid not null,
   number int not null,
   file_id uuid not null unique,
+  pages int not null check (pages > 0),
+  fingerprint bytea not null,
   built_by uuid not null,
   built_at timestamptz not null default now(),
   unique (request_id, number),

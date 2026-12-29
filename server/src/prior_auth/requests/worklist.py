@@ -51,6 +51,9 @@ with open_request as (
 )
 """
 
+# One request by its id, closed ones too.
+OPENED = OPEN.replace("r.status <> 'closed'", "r.id = %(id)s")
+
 _ROWS = """
 select w.*, o.name as owner, i.missing, i.unclear, i.not_met, i.to_confirm, i.with_doctor
 from (

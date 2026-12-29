@@ -107,6 +107,7 @@ main {
   outline: 0;
 }
 .page-body {
+  width: 100%;
   max-width: 1320px;
   margin: 0 auto;
   padding: 24px 24px 48px;

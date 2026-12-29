@@ -21,6 +21,8 @@ from prior_auth.demo.pdf import one_page
 from prior_auth.demo.people import CLINIC, DEMO_PASSWORD, PEOPLE
 from prior_auth.demo.records import RECORDS, Page, Record
 from prior_auth.documents.files import DiskFiles, FileStore
+from prior_auth.packages.contents import PAGES, contents
+from prior_auth.packages.pdf import build
 
 LOOKED_IN = ["Visit notes", "Diagnoses and medicines", "Test results and scores", "Scanned files"]
 TREATMENT, REGION = "botox_chronic_migraine", "J15"
@@ -212,12 +214,25 @@ class DemoClinic:
     def _send(self, p: DemoPatient, patient: UUID, request: UUID, owner: UUID) -> None:
         assert p.sent is not None  # noqa: S101
         package, sent_at = uuid4(), self._at(p.sent.day, 10, 41)
-        content = one_page(["Demo package", "Made up. Not a real patient record."])
+        found = contents(self.conn, request)
+        assert found  # noqa: S101
+        pages = self.conn.execute(PAGES, [request]).fetchall()
+        content, count = build(found, pages, {}, made_up=True)
         file_id = self._save_file(patient, "package", content)
         self.conn.execute(
-            """insert into package (id, request_id, patient_id, clinic_id, number, file_id, built_by,
-                 built_at) values (%s, %s, %s, %s, 1, %s, %s, %s)""",
-            [package, request, patient, self.clinic, file_id, owner, sent_at],
+            """insert into package (id, request_id, patient_id, clinic_id, number, file_id, pages,
+                 fingerprint, built_by, built_at) values (%s, %s, %s, %s, 1, %s, %s, %s, %s, %s)""",
+            [
+                package,
+                request,
+                patient,
+                self.clinic,
+                file_id,
+                count,
+                found.fingerprint,
+                owner,
+                sent_at,
+            ],
         )
         self.conn.execute(
             """insert into submission (request_id, clinic_id, package_id, method, sent_on, recorded_by)

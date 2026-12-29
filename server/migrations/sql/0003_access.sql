@@ -28,7 +28,7 @@ create function find_login(wanted text) returns table (user_id uuid, clinic_id u
 language sql volatile security definer set search_path = public, pg_temp
 begin atomic
   select id, clinic_id, case when paused_until > now() then null else password_hash end, paused_until
-  from app_user where lower(email) = lower(wanted) and active for update;
+  from app_user where lower(email) = lower(wanted) and active for no key update;
 end;
 
 -- From the fifth wrong password in a row, each one adds a longer pause, up to 15 minutes.
@@ -81,7 +81,7 @@ create function make_password_link(wanted text, token bytea) returns table (emai
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare person app_user;
 begin
-  select * into person from app_user u where lower(u.email) = lower(wanted) and u.active for update;
+  select * into person from app_user u where lower(u.email) = lower(wanted) and u.active for no key update;
   if not found then return; end if;
   if my_id() is not null and not (i_am('administrator') and person.clinic_id = my_clinic() and just_confirmed()) then
     raise exception 'only an administrator who confirmed their password can do this' using errcode = 'insufficient_privilege';
@@ -159,7 +159,7 @@ end $$;
 
 -- What a specialist may write. Decisions always carry their own name.
 
-grant insert on patient, request, stored_file, document, doctor_question, doctor_question_item, item_result, proof, submission, decision to app_api;
+grant insert on patient, request, stored_file, document, doctor_question, doctor_question_item, item_result, proof, package, submission, decision to app_api;
 grant update (status, planned_on, round, region, approval_needed, approval_reason, checklist_version_id, assigned_to, version) on request to app_api;
 grant update (status, settled_by, settled_at, settle_note) on item_result to app_api;
 grant update (state, decided_by, decided_at) on proof to app_api;
@@ -172,7 +172,8 @@ declare rule record;
 begin
   for rule in select * from (values
     ('patient', 'true'), ('request', 'true'),
-    ('stored_file', 'kind = ''document'' and state = ''saving'''),
+    ('stored_file', 'kind in (''document'', ''package'') and state = ''saving'''),
+    ('package', 'built_by = (select my_id())'),
     ('document', 'added_by = (select my_id()) and source = ''upload'' and usable = ''checking'''),
     ('doctor_question_item', 'outcome = ''waiting'''),
     ('doctor_question', 'written_by = (select my_id())'),
@@ -193,7 +194,7 @@ create policy specialist_change on proof for update to app_api
 create policy specialist_change on doctor_question_item for update to app_api
   using (clinic_id = (select my_clinic()) and (select i_am('specialist')) and outcome = 'waiting') with check (closed_by = (select my_id()));
 create policy specialist_change on stored_file for update to app_api
-  using (clinic_id = (select my_clinic()) and (select i_am('specialist')) and kind = 'document' and state = 'saving') with check (state = 'ready');
+  using (clinic_id = (select my_clinic()) and (select i_am('specialist')) and kind in ('document', 'package') and state = 'saving') with check (state = 'ready');
 -- Staff can set a file aside. Only the document reader can clear one for use.
 create policy specialist_change on document for update to app_api
   using (clinic_id = (select my_clinic()) and (select i_am('specialist'))) with check (usable not in ('yes', 'checking'));
@@ -209,6 +210,34 @@ begin
   return new;
 end $$;
 create trigger manager_only_assigns before update on request for each row execute function manager_only_assigns();
+
+-- A new try is a new request, so what was sent never changes. The proof comes along with the names of those who confirmed it.
+-- The items the payer did not accept are open again.
+create function start_next_try(old uuid, reopen uuid[]) returns uuid language plpgsql security definer set search_path = public, pg_temp as $$
+declare made uuid;
+begin
+  if not i_am('specialist') then raise exception 'only a specialist can start a new try' using errcode = 'insufficient_privilege'; end if;
+  update request set status = 'closed', version = version + 1
+    where id = old and clinic_id = my_clinic() and status in ('not_approved', 'rejected');
+  if not found then raise exception 'this request has no refusal to answer' using errcode = 'restrict_violation'; end if;
+  insert into request (clinic_id, patient_id, treatment, region, round, planned_on, approval_needed, approval_reason, status, checklist_version_id, previous_request_id, assigned_to)
+    select clinic_id, patient_id, treatment, region, round, planned_on, approval_needed, approval_reason,
+      case when cardinality(reopen) > 0 then 'needs_review' else 'ready' end, checklist_version_id, id, my_id() from request where id = old
+    returning id into made;
+  insert into item_result (request_id, patient_id, clinic_id, checklist_version_id, item_id, status, looked_in)
+    select made, patient_id, clinic_id, checklist_version_id, item_id, status, looked_in
+    from item_result where request_id = old;
+  insert into proof (request_id, item_id, patient_id, clinic_id, document_id, page_number, quote, fhir_ref, value, found_by, ai_run_id, state, decided_by, decided_at)
+    select made, item_id, patient_id, clinic_id, document_id, page_number, quote, fhir_ref, value, found_by, ai_run_id,
+      case when item_id = any (reopen) then 'suggested' else state end,
+      case when item_id = any (reopen) then null else decided_by end, case when item_id = any (reopen) then null else decided_at end
+    from proof where request_id = old and state = 'accepted';
+  update item_result r set settled_by = o.settled_by, settled_at = o.settled_at, settle_note = o.settle_note
+    from item_result o where o.request_id = old and r.request_id = made and r.item_id = o.item_id and o.settled_by is not null and not o.item_id = any (reopen);
+  return made;
+end $$;
+revoke all on function start_next_try from public;
+grant execute on function start_next_try to app_api;
 
 -- The worker suggests. It can never accept proof, settle an item or record a decision.
 

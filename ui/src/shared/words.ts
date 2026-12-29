@@ -1,4 +1,4 @@
-import type { Area, Entry, Role } from "./types";
+import type { Area, Entry, Method, Role } from "./types";
 
 export const ROLES: Record<Role, string> = {
   specialist: "Authorization Specialist",
@@ -13,6 +13,20 @@ export const AREAS: Record<Area, string> = {
   access: "Viewing and copies",
   checklist: "Checklists",
   account: "Accounts",
+};
+
+export const METHODS: Record<Method, string> = {
+  portal: "the payer's portal",
+  fax: "fax",
+  mail: "mail",
+  esmd: "electronic submission (esMD)",
+};
+
+export const CLOSED: Record<string, string> = {
+  treated: "the treatment is done",
+  canceled: "the treatment was canceled",
+  not_needed: "approval is not needed",
+  started_by_mistake: "it was started by mistake",
 };
 
 const roleName = (role: string | undefined) => ROLES[role as Role] ?? "a";
@@ -81,7 +95,14 @@ const ACTIONS: Record<string, Words> = {
   sent_for_review: (_, name) => `Sent a checklist for review${to(name)}`,
   sent_back: (_, name) => `Sent a checklist back${to(name)}`,
   version_approved: (_, name) => `Approved a checklist${to(name)}`,
-  sent: (how) => `Marked as sent by ${how}`,
+  package_built: () => "Built the package",
+  package_page_opened: () => "Opened a page of the package",
+  package_downloaded: () => "Downloaded the package",
+  sent: (how) => `Marked as sent by ${METHODS[how as Method] ?? how}`,
+  next_try_started: () => "Closed this try and started the next one",
+  request_retried: () => "Started a new try after the answer",
+  date_changed: () => "Changed the treatment date",
+  closed: (why) => `Closed the request: ${CLOSED[why ?? ""] ?? why}`,
   decided: (outcome) => `Recorded the decision: ${outcome?.replaceAll("_", " ")}`,
 };
 

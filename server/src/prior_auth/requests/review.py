@@ -11,7 +11,9 @@ from psycopg.errors import RestrictViolation, UniqueViolation
 
 from prior_auth.api.context import Person, Services, note
 from prior_auth.db import Conn, acting_as
-from prior_auth.requests.worklist import ONE, OPEN, blank
+from prior_auth.packages.contents import package_of
+from prior_auth.requests.outcome import answer_to
+from prior_auth.requests.worklist import ONE, OPENED, blank
 
 BEING_WORKED_ON = ("needs_review", "waiting_for_doctor", "ready")
 
@@ -51,22 +53,24 @@ order by d.written_on desc nulls last, d.added_at desc
 
 def load(conn: Conn, person: Person, request_id: UUID) -> dict[str, Any]:
     values = blank(person.today, 1) | {"id": request_id}
-    request = conn.execute(OPEN + ONE, values).fetchone()
+    request = conn.execute(OPENED + ONE, values).fetchone()
     if not request:
-        raise HTTPException(404, "This request does not exist, or it is closed.")
+        raise HTTPException(404, "This request does not exist.")
     patient = patient_of(conn, request_id)
     return {
         "request": {k: v for k, v in request.items() if k != "due"},
         "can_edit": "specialist" in person.roles and request["status"] in BEING_WORKED_ON,
         "items": conn.execute(ITEMS, values).fetchall(),
         "documents": conn.execute(DOCUMENTS, [patient]).fetchall(),
+        "package": package_of(conn, request_id),
+        **answer_to(conn, request_id),
     }
 
 
 def patient_of(conn: Conn, request_id: UUID) -> UUID:
     row = conn.execute("select patient_id from request where id = %s", [request_id]).fetchone()
     if not row:
-        raise HTTPException(404, "This request does not exist, or it is closed.")
+        raise HTTPException(404, "This request does not exist.")
     found: UUID = row["patient_id"]
     return found
 
@@ -77,13 +81,19 @@ class Review:
     def __init__(self, conn: Conn, shared: Services, person: Person, request: UUID, patient: UUID):
         self.conn, self.shared, self.person = conn, shared, person
         self.request, self.patient = request, patient
+        self.notes: list[tuple[str, UUID | None]] = []
 
     def note(self, action: str, item: UUID | None = None) -> None:
-        note(
-            self.conn, self.shared, self.person, "request", action,
-            request_id=self.request, patient_id=self.patient,
-            target_kind="item" if item else None, target_id=item,
-        )  # fmt: skip
+        self.notes.append((action, item))
+
+    def write_notes(self) -> None:
+        """Written last, because every other save in the clinic waits from the first one on."""
+        for action, item in self.notes:
+            note(
+                self.conn, self.shared, self.person, "request", action,
+                request_id=self.request, patient_id=self.patient,
+                target_kind="item" if item else None, target_id=item,
+            )  # fmt: skip
 
     def item(self, item: UUID) -> dict[str, Any]:
         row = self.conn.execute(
@@ -251,6 +261,7 @@ def reviewing(shared: Services, person: Person, request_id: UUID, seen: int) -> 
             review = Review(conn, shared, person, request_id, patient)
             yield review
             review.move_on()
+            review.write_notes()
     except RestrictViolation:
         raise HTTPException(409, "This item cannot be changed that way.") from None
     except UniqueViolation:

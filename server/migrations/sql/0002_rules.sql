@@ -62,6 +62,26 @@ begin
 end $$;
 create trigger settling_needs_proof before insert or update on item_result for each row when (new.settled_by is not null) execute function settling_needs_proof();
 
+-- A package is built when every item is settled, the newest one is sent, and an answer comes only after that.
+create function in_order() returns trigger language plpgsql as $$
+declare now_at text := (select status from request where id = new.request_id);
+begin
+  if not starts_with(current_user, 'app_') then return new; end if;
+  if now_at is distinct from (case tg_table_name when 'decision' then 'sent' else 'ready' end) then
+    raise exception 'this step does not come next' using errcode = 'restrict_violation';
+  end if;
+  if tg_table_name = 'submission' and exists (
+    select from package p join package chosen on chosen.id = (to_jsonb(new) ->> 'package_id')::uuid
+    where p.request_id = new.request_id and p.number > chosen.number
+  ) then
+    raise exception 'there is a newer package' using errcode = 'restrict_violation';
+  end if;
+  return new;
+end $$;
+create trigger in_order before insert on package for each row execute function in_order();
+create trigger in_order before insert on submission for each row execute function in_order();
+create trigger in_order before insert on decision for each row execute function in_order();
+
 -- What was sent stays as it was sent.
 create function sent_is_locked() returns trigger language plpgsql as $$
 begin

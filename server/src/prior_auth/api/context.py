@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from ipaddress import ip_address
 from typing import Annotated
 from uuid import UUID
@@ -40,7 +40,11 @@ class Person:
 
     @property
     def today(self) -> date:
-        return datetime.now(ZoneInfo(self.time_zone)).date()
+        return self.day_of(datetime.now(UTC))
+
+    def day_of(self, moment: datetime) -> date:
+        """The day it was at the clinic."""
+        return moment.astimezone(ZoneInfo(self.time_zone)).date()
 
 
 def services(request: Request) -> Services:

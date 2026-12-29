@@ -1,3 +1,5 @@
+import { Circle } from "lucide-react";
+
 import type { Item } from "../shared/types";
 import { badgeOf, isDone } from "./itemWords";
 
@@ -22,21 +24,30 @@ export function ItemList({ items, current, onOpen }: Props) {
       </div>
       {sections.map((section) => (
         <section key={section}>
-          <h2>{section}</h2>
+          <h2>
+            <span>{section}</span>
+            <span className="num">
+              {needed.filter((item) => item.section === section && isDone(item)).length} of{" "}
+              {needed.filter((item) => item.section === section).length}
+            </span>
+          </h2>
           <ul>
             {items
               .filter((item) => item.section === section)
               .map((item) => {
                 const [text, tone, Icon] = badgeOf(item);
+                const calm = isDone(item) || (item.status === "found" && !item.question);
+                const hollow = item.status === "not_needed" || Icon === Circle;
                 return (
                   <li key={item.id}>
                     <button
+                      className={isDone(item) ? "done" : undefined}
                       aria-current={item.id === current ? "true" : undefined}
                       onClick={() => onOpen(item)}
                     >
-                      <Icon className={`icon ${tone}`} aria-hidden />
+                      <Icon className={`icon ${tone} ${hollow ? "" : "solid"}`} aria-hidden />
                       <span>{item.title}</span>
-                      <small className={tone}>{text}</small>
+                      <small className={calm ? "hidden-label" : tone}>{text}</small>
                     </button>
                   </li>
                 );

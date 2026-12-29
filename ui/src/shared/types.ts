@@ -41,7 +41,8 @@ export type Status =
   | "approved"
   | "partly_approved"
   | "not_approved"
-  | "rejected";
+  | "rejected"
+  | "closed";
 
 export interface WorkItem {
   id: string;
@@ -205,9 +206,42 @@ export interface Doc {
   pages: number;
 }
 
+export type Method = "portal" | "fax" | "mail" | "esmd";
+export type Outcome = "approved" | "partly_approved" | "not_approved" | "rejected";
+
+export interface Package {
+  id: string;
+  number: number;
+  pages: number;
+  built_at: string;
+  built_by: string;
+  /** False when the checklist changed after it was built. */
+  current: boolean;
+}
+
+export interface Decision {
+  outcome: Outcome;
+  tracking_number: string | null;
+  decided_on: string;
+  last_valid_day: string | null;
+  reasons: string | null;
+  recorded_by: string;
+}
+
 export interface OpenRequest {
   request: WorkItem;
   can_edit: boolean;
   items: Item[];
   documents: Doc[];
+  package: Package | null;
+  submission: {
+    method: Method;
+    expedited: boolean;
+    sent_on: string;
+    recorded_by: string;
+  } | null;
+  decision: Decision | null;
+  /** The answer to the try before this one. */
+  previous: (Decision & { id: string }) | null;
+  next_id: string | null;
 }
