@@ -10,7 +10,7 @@ export const test = base.extend({
     const problems: string[] = [];
     page.on("pageerror", (error) => problems.push(error.message));
     page.on("console", (message) => {
-      const expected = /status of 4\d\d/.test(message.text());
+      const expected = /status of [45]\d\d/.test(message.text());
       if (message.type() === "error" && !expected) problems.push(message.text());
     });
     await use(page);

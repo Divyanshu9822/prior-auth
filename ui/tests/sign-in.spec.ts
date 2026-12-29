@@ -58,3 +58,20 @@ test("reset a forgotten password by email", async ({ page }) => {
   await page.getByRole("link", { name: "Go to sign in" }).click();
   await signIn(page, "Elena Demo");
 });
+
+test("a lock holds when the server cannot be reached", async ({ page, context }) => {
+  await signIn(page, "Priya Demo");
+  const other = await context.newPage();
+  await other.goto("/work");
+  await expect(other.getByRole("table")).toBeVisible();
+  await page.route("**/api/session**", (route) => route.fulfill({ status: 500, body: "{}" }));
+  await page.getByRole("button", { name: "Lock" }).click();
+  await expect(page.getByRole("heading", { name: "Screen locked" })).toBeVisible();
+  await expect(other.getByRole("heading", { name: "Screen locked" })).toBeVisible();
+  await page.getByRole("button", { name: "Sign in as someone else" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await page.unrouteAll();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+});

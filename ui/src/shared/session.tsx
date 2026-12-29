@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, use, useCallback, useEffect, useState, type ReactNode } from "react";
 
-import { api, onSignedOut } from "./api";
+import { api, ApiError, onSignedOut } from "./api";
 import type { Person, Role, Session } from "./types";
 
 export type LeaveReason = "button" | "lock" | "idle";
@@ -14,6 +14,25 @@ interface SessionTools {
   signIn: (email: string, password: string) => Promise<void>;
   leave: (reason: LeaveReason) => Promise<void>;
   forgetLocked: () => void;
+}
+
+/** Set until the server confirms a sign-out. A reload or another tab then finishes it first. */
+const SIGN_OUT_OWED = "sign-out-owed";
+
+async function finishSignOut() {
+  const reason = localStorage.getItem(SIGN_OUT_OWED);
+  if (!reason) return;
+  try {
+    await api("DELETE", `/session?reason=${reason}`);
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 401)) throw error;
+  }
+  localStorage.removeItem(SIGN_OUT_OWED);
+}
+
+export async function readSession(): Promise<Session> {
+  await finishSignOut();
+  return api<Session>("GET", "/session");
 }
 
 const SessionContext = createContext<SessionTools | null>(null);
@@ -38,27 +57,36 @@ export function SessionProvider({ children, failed }: { children: ReactNode; fai
   const [locked, setLocked] = useState<Person | null>(null);
   const { data: session, isError } = useQuery({
     queryKey: ["session"],
-    queryFn: () => api<Session>("GET", "/session"),
+    queryFn: readSession,
     staleTime: Infinity,
     gcTime: Infinity,
   });
   const person = session?.person ?? null;
 
-  /** Drops everything on the page that came from a patient's record. */
-  const clear = useCallback(async () => {
+  /** Drops the person and everything that came from a patient's record, without asking the server. */
+  const forget = useCallback(() => {
+    void cache.cancelQueries();
     cache.removeQueries({ predicate: (query) => query.queryKey[0] !== "session" });
-    await cache.invalidateQueries({ queryKey: ["session"] });
+    cache.setQueryData<Session>(["session"], (now) => now && { ...now, person: null });
   }, [cache]);
 
+  const lock = useCallback(() => {
+    setLocked((current) => current ?? person);
+    forget();
+  }, [forget, person]);
+
   useEffect(() => {
-    onSignedOut(() => {
-      setLocked((current) => current ?? person);
-      void clear();
-    });
-  }, [clear, person]);
+    onSignedOut(lock);
+    const inAnotherTab = (event: StorageEvent) => {
+      if (event.key === SIGN_OUT_OWED && event.newValue) lock();
+    };
+    addEventListener("storage", inAnotherTab);
+    return () => removeEventListener("storage", inAnotherTab);
+  }, [lock]);
 
   const signIn = useCallback(
     async (email: string, password: string) => {
+      await finishSignOut();
       await api("POST", "/session", { email, password });
       await cache.invalidateQueries({ queryKey: ["session"] });
       setLocked(null);
@@ -68,16 +96,13 @@ export function SessionProvider({ children, failed }: { children: ReactNode; fai
 
   const leave = useCallback(
     async (reason: LeaveReason) => {
-      // The screen is covered first, even if the server cannot be reached.
-      if (reason !== "button") setLocked(person);
-      try {
-        await api("DELETE", `/session?reason=${reason}`);
-      } catch {
-        // The session also ends on the server after 15 idle minutes.
-      }
-      await clear();
+      // The screen is covered first. If the server cannot be reached, the sign-out stays owed.
+      localStorage.setItem(SIGN_OUT_OWED, reason);
+      if (reason === "button") forget();
+      else lock();
+      await cache.invalidateQueries({ queryKey: ["session"] });
     },
-    [clear, person],
+    [cache, forget, lock],
   );
 
   const forgetLocked = useCallback(() => setLocked(null), []);

@@ -31,7 +31,7 @@ export async function api<T = void>(method: Method, path: string, body?: unknown
   const text = await response.text();
   const answer: unknown = text ? readJson(text) : undefined;
   if (response.ok) return answer as T;
-  if (response.status === 401 && path !== "/session") whenSignedOut();
+  if (response.status === 401 && !path.startsWith("/session")) whenSignedOut();
   throw new ApiError(response.status, messageIn(answer));
 }
 

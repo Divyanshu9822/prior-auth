@@ -26,6 +26,10 @@ type Open =
 const sameChange = (a: RoleChange, person: Colleague, role: Role) =>
   a.person.id === person.id && a.role === role;
 
+/** An administrator never sees patients, so that role cannot be combined with the others. */
+const clashes = (role: Role, held: Role[]) =>
+  held.some((other) => (other === "administrator") !== (role === "administrator"));
+
 export function PeoplePage() {
   const me = usePerson();
   const cache = useQueryClient();
@@ -43,6 +47,12 @@ export function PeoplePage() {
     await cache.invalidateQueries({ queryKey: ["people"] });
     say(message);
   }
+
+  const rolesAfter = (person: Colleague) =>
+    ROLE_ORDER.filter(
+      (role) =>
+        person.roles.includes(role) !== changes.some((change) => sameChange(change, person, role)),
+    );
 
   function flip(person: Colleague, role: Role) {
     setChanges((now) =>
@@ -77,7 +87,8 @@ export function PeoplePage() {
         <div>
           <h1>People</h1>
           <p className="soft">
-            Administrators cannot open patient records, and cannot change their own roles.
+            Administrators cannot open patient records or hold another role, and cannot change their
+            own.
           </p>
         </div>
         <button className="btn main" onClick={() => setOpen({ kind: "add" })}>
@@ -109,20 +120,20 @@ export function PeoplePage() {
                     {!person.active && " (off)"}
                     <div className="soft small">{person.email}</div>
                   </td>
-                  {ROLE_ORDER.map((role) => (
-                    <td key={role}>
-                      <input
-                        type="checkbox"
-                        aria-label={`${person.name}: ${ROLES[role]}`}
-                        disabled={person.id === me.id}
-                        checked={
-                          person.roles.includes(role) !==
-                          changes.some((change) => sameChange(change, person, role))
-                        }
-                        onChange={() => flip(person, role)}
-                      />
-                    </td>
-                  ))}
+                  {ROLE_ORDER.map((role) => {
+                    const held = rolesAfter(person);
+                    return (
+                      <td key={role}>
+                        <input
+                          type="checkbox"
+                          aria-label={`${person.name}: ${ROLES[role]}`}
+                          disabled={person.id === me.id || clashes(role, held)}
+                          checked={held.includes(role)}
+                          onChange={() => flip(person, role)}
+                        />
+                      </td>
+                    );
+                  })}
                   <td>
                     {person.id !== me.id && (
                       <div className="row-actions">
