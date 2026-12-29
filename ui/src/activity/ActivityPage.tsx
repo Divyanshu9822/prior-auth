@@ -3,11 +3,11 @@ import { Download } from "lucide-react";
 import { useState } from "react";
 
 import { api, messageOf } from "../shared/api";
-import { showTime } from "../shared/dates";
+import { EntryTable } from "../shared/EntryTable";
 import { Notice } from "../shared/Notice";
 import { hasRole, usePerson } from "../shared/session";
 import type { Area, Entry } from "../shared/types";
-import { actorOf, AREAS, describe } from "../shared/words";
+import { AREAS } from "../shared/words";
 
 interface Page {
   entries: Entry[];
@@ -67,7 +67,7 @@ export function ActivityPage() {
         )}
       </div>
       {log.isError && <Notice tone="bad">{messageOf(log.error)}</Notice>}
-      {log.isSuccess && <EntryTable entries={entries} manager={manager} />}
+      {log.isSuccess && <EntryTable entries={entries} withPatient={manager} />}
       {log.hasNextPage && (
         <button
           className="btn more"
@@ -77,42 +77,6 @@ export function ActivityPage() {
           Show older
         </button>
       )}
-    </div>
-  );
-}
-
-function EntryTable({ entries, manager }: { entries: Entry[]; manager: boolean }) {
-  return (
-    <div className="table-wrap log" tabIndex={0} role="region" aria-label="Activity">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">When</th>
-            <th scope="col">Who</th>
-            <th scope="col">What happened</th>
-            {manager && <th scope="col">Kind</th>}
-            {manager && <th scope="col">Patient</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {entries.map((entry) => (
-            <tr key={entry.id}>
-              <td className="when num">
-                <time dateTime={entry.at}>{showTime(entry.at)}</time>
-              </td>
-              <td className="when">{actorOf(entry)}</td>
-              <td>{describe(entry)}</td>
-              {manager && <td className="when">{AREAS[entry.area]}</td>}
-              {manager && (
-                <td>
-                  {entry.patient}
-                  {entry.mrn && <div className="soft small num">MRN {entry.mrn}</div>}
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   );
 }

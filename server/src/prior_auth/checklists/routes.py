@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from prior_auth.api.context import Person, Shared, SignedIn, needs
 from prior_auth.checklists.drafts import (
+    Heading,
     Limits,
     Name,
     PolicyVersion,
@@ -49,6 +50,8 @@ class NewDraft(BaseModel):
 
 
 class Rule(BaseModel):
+    section: Heading
+    title: Heading
     wording: Sentence
     policy_quote: Sentence | None = None
     applies_to: Literal["first", "repeat", "both"]
@@ -144,7 +147,7 @@ def open_checklist(checklist_id: UUID, shared: Shared, person: SignedIn) -> dict
             {"me": person.id, "checklist": checklist_id},
         ).fetchall()
         rules = conn.execute(
-            """select i.id, i.version_id, i.item_key as key, i.wording, i.policy_quote, i.applies_to, i.retired,
+            """select i.id, i.version_id, i.item_key as key, i.section, i.title, i.wording, i.policy_quote, i.applies_to, i.retired,
                  pv.label as policy_label, pv.source_url
                from checklist_item i
                join policy_version pv on pv.id = i.policy_version_id
@@ -199,11 +202,11 @@ def add_rule(version_id: UUID, new: Rule, shared: Shared, person: Editor) -> dic
         checklist = open_version(conn, version_id, "draft")
         conn.execute(
             """insert into checklist_item
-                 (id, version_id, item_key, position, wording, applies_to, rule, policy_version_id, policy_quote)
-               select %s, %s, %s, coalesce(max(position), 0) + 1, %s, %s, %s, %s, %s
+                 (id, version_id, item_key, position, section, title, wording, applies_to, rule, policy_version_id, policy_quote)
+               select %s, %s, %s, coalesce(max(position), 0) + 1, %s, %s, %s, %s, %s, %s, %s
                from checklist_item where version_id = %s""",
             [
-                rule, version_id, str(rule), new.wording, new.applies_to,
+                rule, version_id, str(rule), new.section, new.title, new.wording, new.applies_to,
                 Jsonb({"source": "policy"}), newest_policy(conn, checklist), new.policy_quote,
                 version_id,
             ],
@@ -222,10 +225,10 @@ def change_rule(rule_id: UUID, new: ChangedRule, shared: Shared, person: Editor)
             raise HTTPException(404, "This rule does not exist.")
         checklist = open_version(conn, row["version_id"], "draft")
         conn.execute(
-            """update checklist_item set wording = %s, policy_quote = %s, applies_to = %s,
+            """update checklist_item set section = %s, title = %s, wording = %s, policy_quote = %s, applies_to = %s,
                  retired = %s, policy_version_id = %s where id = %s""",
             [
-                new.wording, new.policy_quote, new.applies_to, new.retired,
+                new.section, new.title, new.wording, new.policy_quote, new.applies_to, new.retired,
                 newest_policy(conn, checklist), rule_id,
             ],
         )  # fmt: skip

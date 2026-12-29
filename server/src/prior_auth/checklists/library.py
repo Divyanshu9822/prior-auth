@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from prior_auth.api.context import Person, Shared, SignedIn
 from prior_auth.checklists.drafts import (
+    Heading,
     Limits,
     Name,
     PolicyVersion,
@@ -40,6 +41,8 @@ class LibraryPolicy(PolicyVersion):
 
 class LibraryRule(BaseModel):
     key: Key
+    section: Heading
+    title: Heading
     wording: Sentence
     applies_to: Literal["first", "repeat", "both"]
     source: Annotated[str, text(40)]
@@ -161,13 +164,14 @@ def write_rules(conn: Conn, item: LibraryChecklist, draft: UUID, policy: UUID) -
     policy_version = add_policy_version(conn, policy, item.policy)
     for position, rule in enumerate(item.rules, 1):
         conn.execute(
-            """insert into checklist_item (version_id, item_key, position, wording, applies_to,
-                 rule, policy_version_id)
-               values (%s, %s, %s, %s, %s, %s, %s)
-               on conflict (version_id, item_key) do update set wording = excluded.wording,
+            """insert into checklist_item (version_id, item_key, position, section, title,
+                 wording, applies_to, rule, policy_version_id)
+               values (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+               on conflict (version_id, item_key) do update set section = excluded.section,
+                 title = excluded.title, wording = excluded.wording,
                  applies_to = excluded.applies_to, policy_version_id = excluded.policy_version_id""",
             [
-                draft, rule.key, position, rule.wording, rule.applies_to,
+                draft, rule.key, position, rule.section, rule.title, rule.wording, rule.applies_to,
                 Jsonb({"source": rule.source, "library": True}), policy_version,
             ],
         )  # fmt: skip

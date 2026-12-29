@@ -1,0 +1,225 @@
+import { Check, FileText } from "lucide-react";
+
+import { showDay } from "../shared/dates";
+import { Notice } from "../shared/Notice";
+import { Status } from "../shared/Status";
+import { useToast } from "../shared/Toast";
+import type { Item, OpenRequest, Proof } from "../shared/types";
+import { useSubmit } from "../shared/useSubmit";
+import type { Form, Place } from "./Checklist";
+import { AskForm, NotNeededForm, ProofForm, WrongForm } from "./forms";
+import { badgeOf, isDone, reasonFor, signedBy } from "./itemWords";
+import type { Send } from "./useReview";
+
+interface Props {
+  item: Item;
+  data: OpenRequest;
+  proof: Proof | undefined;
+  form: Form;
+  place: Place | null;
+  send: Send;
+  onForm: (form: Form) => void;
+  onProof: (id: string) => void;
+  onFinished: (answer: OpenRequest, stay: boolean) => void;
+}
+
+export function Finding(props: Props) {
+  const { item, data, proof, form, place, send, onForm, onProof, onFinished } = props;
+  const [text, tone, icon] = badgeOf(item);
+  const path = `/items/${item.id}`;
+  const answer = isDone(item)
+    ? (item.settle_note ?? proof?.value ?? "Does not apply to this patient")
+    : item.status === "found"
+      ? proof?.value
+      : reasonFor(item, data.documents);
+  const shared = { item, data, path, send, onFinished, onCancel: () => onForm(null) };
+
+  return (
+    <section className="finding" aria-label="Finding">
+      <div className="scroll stack">
+        <div>
+          <h2>{item.title}</h2>
+          <p>
+            <span className="soft">The payer asks for:</span> {item.wording}
+          </p>
+          <p className="soft small">
+            In our own words, from{" "}
+            <a href={item.source_url} target="_blank" rel="noreferrer">
+              policy version {item.policy_label}
+            </a>
+          </p>
+        </div>
+        <div className="answer stack">
+          <Status text={text} tone={tone} icon={icon} />
+          <p>
+            <strong>{answer}</strong>
+          </p>
+        </div>
+        {item.question && !isDone(item) && (
+          <Notice tone="info">
+            Asked on {item.asked_on && showDay(item.asked_on)}: {item.question}
+          </Notice>
+        )}
+        {item.status === "missing" && !isDone(item) && item.looked_in.length > 0 && (
+          <div>
+            <h3>Where the search looked</h3>
+            <ul className="searched">
+              {item.looked_in.map((where) => (
+                <li key={where}>
+                  <Check className="icon" aria-hidden />
+                  {where}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {item.proofs.length > 0 && (
+          <Sources data={data} proofs={item.proofs} current={proof?.id} onProof={onProof} />
+        )}
+        {form === "ask" && <AskForm {...shared} />}
+        {form === "wrong" && <WrongForm {...shared} />}
+        {form === "not_needed" && <NotNeededForm {...shared} />}
+        {form === "proof" && place && <ProofForm key={place.quote} {...shared} place={place} />}
+      </div>
+      {form === null && <Actions {...props} path={path} />}
+    </section>
+  );
+}
+
+function Sources({
+  data,
+  proofs,
+  current,
+  onProof,
+}: {
+  data: OpenRequest;
+  proofs: Proof[];
+  current: string | undefined;
+  onProof: (id: string) => void;
+}) {
+  return (
+    <div>
+      <h3>{proofs.length > 1 ? "What each page says" : "Where it says so"}</h3>
+      <div className="sources">
+        {proofs.map((proof) => {
+          const doc = data.documents.find((one) => one.id === proof.document_id);
+          return (
+            <button
+              key={proof.id}
+              aria-pressed={proof.id === current}
+              onClick={() => onProof(proof.id)}
+            >
+              <FileText className="icon" aria-hidden />
+              <span>
+                <strong>{proof.value}</strong>
+                <br />
+                {doc?.title}
+                {doc?.written_on && `, ${showDay(doc.written_on)}`}
+              </span>
+              <q className="soft">“{proof.quote}”</q>
+              <span className="soft small">{doc && signedBy(doc)}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function Actions({ item, data, proof, send, path, onForm, onFinished }: Props & { path: string }) {
+  const say = useToast();
+  const signed = data.documents.find((doc) => doc.id === proof?.document_id)?.signed === "yes";
+  const act =
+    (action: string, body: object, message: string, stay = false) =>
+    async () => {
+      const answer = await send(`${path}/${action}`, body);
+      say(answer.request.status === "ready" ? "Every item is confirmed." : message);
+      onFinished(answer, stay);
+    };
+  const confirm = useSubmit(
+    act(
+      "confirm",
+      item.status === "unclear" ? { proof_id: proof?.id } : {},
+      `Confirmed: ${item.title}`,
+    ),
+  );
+  const reopen = useSubmit(act("reopen", {}, `Reopened: ${item.title}`, true));
+  const end = (outcome: string, message: string) => act("end-question", { outcome }, message, true);
+  const cannot = useSubmit(end("cannot_confirm", "Recorded. Look for another source."));
+  const problem = confirm.problem ?? reopen.problem ?? cannot.problem;
+
+  if (!data.can_edit)
+    return (
+      <footer>
+        <span className="soft">
+          {data.request.sent_on
+            ? "This request was sent, so the checklist is locked."
+            : "Only a specialist can change the checklist."}
+        </span>
+      </footer>
+    );
+  const ask = (
+    <button className="btn" onClick={() => onForm("ask")}>
+      Ask the doctor
+    </button>
+  );
+  const own = (
+    <button className="btn" onClick={() => onForm("proof")}>
+      Add proof from a page
+    </button>
+  );
+  const skip = (
+    <button className="btn plain" onClick={() => onForm("not_needed")}>
+      Not needed
+    </button>
+  );
+  const busy = confirm.busy || reopen.busy || cannot.busy;
+
+  return (
+    <footer>
+      {problem && <Notice tone="bad">{problem}</Notice>}
+      {isDone(item) ? (
+        item.settled_by ? (
+          <>
+            <span className="soft">Confirmed by {item.settled_by}</span>
+            <button className="btn" disabled={busy} onClick={(e) => void reopen.submit(e)}>
+              Reopen
+            </button>
+          </>
+        ) : (
+          <span className="soft">Nothing to do for this item.</span>
+        )
+      ) : item.question ? (
+        <>
+          {own}
+          <button className="btn" disabled={busy} onClick={(e) => void cannot.submit(e)}>
+            Doctor cannot confirm
+          </button>
+        </>
+      ) : item.status === "found" ? (
+        <>
+          <button className="btn main" disabled={busy} onClick={(e) => void confirm.submit(e)}>
+            <Check className="icon" aria-hidden />
+            Confirm
+          </button>
+          <button className="btn" onClick={() => onForm("wrong")}>
+            Not right
+          </button>
+          {ask}
+          {skip}
+        </>
+      ) : (
+        <>
+          {item.status === "unclear" && proof && signed && (
+            <button className="btn main" disabled={busy} onClick={(e) => void confirm.submit(e)}>
+              Use “{proof.value}”
+            </button>
+          )}
+          {ask}
+          {own}
+          {skip}
+        </>
+      )}
+    </footer>
+  );
+}

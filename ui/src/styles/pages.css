@@ -236,6 +236,9 @@
 }
 .weeks .approved {
   fill: var(--approved);
+  stroke: var(--paper);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
 }
 .weeks .open {
   fill: var(--open);

@@ -10,7 +10,7 @@ WRITE = """insert into audit_event (area, actor_kind, actor_id, clinic_id, actio
     "command",
     [
         "update request set version = version + 1 where id = '{mary_request}'",
-        "update item_result set settled_by = '{priya}', settled_at = now() where request_id = '{mary_request}'",
+        "update item_result set status = 'not_needed', settle_note = 'x', settled_by = '{priya}', settled_at = now() where request_id = '{mary_request}'",
         "select start_session('s')",
         "insert into job (same_work_key, kind, clinic_id, patient_id, request_id) values ('k', 'find_proof', '{clinic}', '{mary}', '{mary_request}')",
         "select sign_in_failed('{priya}')",

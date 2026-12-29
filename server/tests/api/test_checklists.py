@@ -19,6 +19,8 @@ NEW = {
     "approval_days": 120,
 }
 RULE = {
+    "section": "Diagnosis",
+    "title": "How long the pain has lasted",
     "wording": "Back pain for 3 months",
     "policy_quote": "Pain of at least 3 months.",
     "applies_to": "first",

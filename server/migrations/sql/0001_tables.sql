@@ -138,11 +138,14 @@ create unique index one_open_draft on checklist_version (checklist_id) where sta
 
 -- answer_days: how long the payer has to answer. approval_days: how long an approval lasts, counting the day it was given.
 
+-- The title names the topic and never the target, because questions to doctors use it.
 create table checklist_item (
   id uuid primary key default uuidv7(),
   version_id uuid not null references checklist_version,
   item_key text not null,
   position int not null,
+  section text not null,
+  title text not null,
   wording text not null,
   applies_to text not null default 'both' check (applies_to in ('first', 'repeat', 'both')),
   rule jsonb not null,

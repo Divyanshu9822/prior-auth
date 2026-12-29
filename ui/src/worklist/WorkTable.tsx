@@ -1,4 +1,5 @@
 import { CircleAlert } from "lucide-react";
+import { Link } from "react-router";
 
 import { daysBetween, fromToday, showDay } from "../shared/dates";
 import { hasRole, usePerson } from "../shared/session";
@@ -55,7 +56,7 @@ function Row({ row }: { row: WorkItem }) {
   return (
     <tr>
       <td className="when">
-        <strong>{row.name}</strong>
+        <Link to={`/requests/${row.id}`}>{row.name}</Link>
         <div className="soft small num">
           {showDay(row.born)}, MRN {row.mrn}
         </div>

@@ -1,0 +1,257 @@
+"""One request, open for review: its checklist, the findings, and what a specialist decides about them."""
+
+import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Any
+from uuid import UUID
+
+from fastapi import HTTPException
+from psycopg.errors import RestrictViolation, UniqueViolation
+
+from prior_auth.api.context import Person, Services, note
+from prior_auth.db import Conn, acting_as
+from prior_auth.requests.worklist import ONE, OPEN, blank
+
+BEING_WORKED_ON = ("needs_review", "waiting_for_doctor", "ready")
+
+ITEMS = """
+select r.item_id as id, c.section, c.title, c.wording, c.policy_quote, v.label as policy_label,
+  v.source_url, r.status, r.looked_in, r.settle_note, u.name as settled_by, r.settled_at,
+  coalesce(p.found, '[]') as proofs, q.asked_on, q.waited, q.wording as question
+from item_result r
+join checklist_item c on c.id = r.item_id
+join policy_version v on v.id = c.policy_version_id
+left join app_user u on u.id = r.settled_by
+left join lateral (
+  select jsonb_agg(jsonb_build_object('id', p.id, 'document_id', p.document_id, 'page', p.page_number,
+    'quote', p.quote, 'value', p.value ->> 'text') order by d.written_on desc, p.id) as found
+  from proof p left join document d on d.id = p.document_id
+  where p.request_id = r.request_id and p.item_id = r.item_id and p.state <> 'rejected'
+) p on true
+left join lateral (
+  select (n.copied_at at time zone k.time_zone)::date as asked_on, n.wording,
+    working_days((n.copied_at at time zone k.time_zone)::date, %(today)s, r.clinic_id) as waited
+  from doctor_question_item i
+  join doctor_question n on n.id = i.question_id
+  join clinic k on k.id = r.clinic_id
+  where i.request_id = r.request_id and i.item_id = r.item_id and i.outcome = 'waiting'
+) q on true
+where r.request_id = %(id)s
+order by c.position
+"""
+
+DOCUMENTS = """
+select d.id, d.title, d.written_on, d.author, d.signed, d.usable, d.source,
+  (select count(*) from document_page p where p.document_id = d.id) as pages
+from document d where d.patient_id = %s
+order by d.written_on desc nulls last, d.added_at desc
+"""
+
+
+def load(conn: Conn, person: Person, request_id: UUID) -> dict[str, Any]:
+    values = blank(person.today, 1) | {"id": request_id}
+    request = conn.execute(OPEN + ONE, values).fetchone()
+    if not request:
+        raise HTTPException(404, "This request does not exist, or it is closed.")
+    patient = patient_of(conn, request_id)
+    return {
+        "request": {k: v for k, v in request.items() if k != "due"},
+        "can_edit": "specialist" in person.roles and request["status"] in BEING_WORKED_ON,
+        "items": conn.execute(ITEMS, values).fetchall(),
+        "documents": conn.execute(DOCUMENTS, [patient]).fetchall(),
+    }
+
+
+def patient_of(conn: Conn, request_id: UUID) -> UUID:
+    row = conn.execute("select patient_id from request where id = %s", [request_id]).fetchone()
+    if not row:
+        raise HTTPException(404, "This request does not exist, or it is closed.")
+    found: UUID = row["patient_id"]
+    return found
+
+
+class Review:
+    """The changes a specialist makes to one request, all in one transaction."""
+
+    def __init__(self, conn: Conn, shared: Services, person: Person, request: UUID, patient: UUID):
+        self.conn, self.shared, self.person = conn, shared, person
+        self.request, self.patient = request, patient
+
+    def note(self, action: str, item: UUID | None = None) -> None:
+        note(
+            self.conn, self.shared, self.person, "request", action,
+            request_id=self.request, patient_id=self.patient,
+            target_kind="item" if item else None, target_id=item,
+        )  # fmt: skip
+
+    def item(self, item: UUID) -> dict[str, Any]:
+        row = self.conn.execute(
+            "select status, settled_by from item_result where request_id = %s and item_id = %s",
+            [self.request, item],
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, "This item is not on the checklist.")
+        return row
+
+    def proofs(self, item: UUID) -> list[dict[str, Any]]:
+        return self.conn.execute(
+            """select p.id, p.document_id, d.signed from proof p left join document d on d.id = p.document_id
+               where p.request_id = %s and p.item_id = %s and p.state <> 'rejected'""",
+            [self.request, item],
+        ).fetchall()
+
+    def decide(self, proofs: list[UUID], state: str) -> None:
+        self.conn.execute(
+            """update proof set state = %s, decided_by = %s, decided_at = now()
+               where id = any (%s) and request_id = %s""",
+            [state, self.person.id, proofs, self.request],
+        )
+
+    def set_item(
+        self, item: UUID, status: str, *, settled: bool, reason: str | None = None
+    ) -> None:
+        self.conn.execute(
+            """update item_result set status = %s, settle_note = %s, settled_by = %s,
+                 settled_at = case when %s then now() end
+               where request_id = %s and item_id = %s""",
+            [status, reason, self.person.id if settled else None, settled, self.request, item],
+        )
+
+    def confirm(self, item: UUID, only: UUID | None) -> None:
+        proofs = self.proofs(item)
+        chosen = [p for p in proofs if only in (None, p["id"])]
+        status = self.item(item)["status"]
+        if status not in ("found", "unclear") or not chosen:
+            raise HTTPException(409, "There is no finding to confirm.")
+        if status == "unclear" and only is None:
+            raise HTTPException(422, "Choose the page that is right.")
+        if any(p["document_id"] and p["signed"] != "yes" for p in chosen):
+            raise HTTPException(422, "The page must be signed before it counts as proof.")
+        self.decide([p["id"] for p in proofs if p not in chosen], "rejected")
+        self.decide([p["id"] for p in chosen], "accepted")
+        self.set_item(item, "found", settled=True)
+        self._close_question(item, chosen[0]["document_id"])
+        self.note("item_confirmed", item)
+
+    def reject(self, item: UUID, why: str) -> None:
+        self.decide([p["id"] for p in self.proofs(item)], "rejected")
+        self.set_item(item, "missing", settled=False)
+        self.note(f"finding_rejected:{why}", item)
+
+    def reopen(self, item: UUID) -> None:
+        if not self.item(item)["settled_by"]:
+            raise HTTPException(409, "This item is already open.")
+        self.set_item(item, "found" if self.proofs(item) else "missing", settled=False)
+        self.note("item_reopened", item)
+
+    def not_needed(self, item: UUID, reason: str) -> None:
+        self.item(item)
+        self.set_item(item, "not_needed", settled=True, reason=reason)
+        self._close_question(item, None)
+        self.note("item_not_needed", item)
+
+    def add_proof(self, item: UUID, document: UUID, page: int, quote: str, value: str) -> None:
+        """The words must really be on the page, whatever the browser sends."""
+        self.item(item)
+        found = self.conn.execute(
+            """select p.body, d.usable, d.signed from document_page p join document d on d.id = p.document_id
+               where p.document_id = %s and p.number = %s and p.patient_id = %s""",
+            [document, page, self.patient],
+        ).fetchone()
+        if not found or found["usable"] != "yes":
+            raise HTTPException(422, "This page cannot be used as proof.")
+        match = re.search(r"\s+".join(map(re.escape, quote.split())), found["body"])
+        if not match:
+            raise HTTPException(422, "These words are not on the page.")
+        self.decide([p["id"] for p in self.proofs(item)], "rejected")
+        self.conn.execute(
+            """insert into proof (request_id, item_id, patient_id, clinic_id, document_id, page_number,
+                 quote, value, found_by, state, decided_by, decided_at)
+               values (%s, %s, %s, %s, %s, %s, %s, jsonb_build_object('text', %s::text), 'person',
+                 'accepted', %s, now())""",
+            [
+                self.request, item, self.patient, self.person.clinic_id, document, page,
+                match.group(), value, self.person.id,
+            ],
+        )  # fmt: skip
+        signed = found["signed"] == "yes"
+        self.set_item(item, "found" if signed else "unclear", settled=signed)
+        if signed:
+            self._close_question(item, document)
+        self.note("proof_added", item)
+
+    def ask(self, items: list[UUID], wording: str) -> None:
+        question = self.conn.execute(
+            """insert into doctor_question (request_id, patient_id, clinic_id, wording, written_by)
+               values (%s, %s, %s, %s, %s) returning id""",
+            [self.request, self.patient, self.person.clinic_id, wording, self.person.id],
+        ).fetchone()
+        assert question  # noqa: S101
+        for item in dict.fromkeys(items):
+            if self.item(item)["settled_by"]:
+                raise HTTPException(409, "Reopen the item before asking about it.")
+            self.conn.execute(
+                """insert into doctor_question_item (question_id, request_id, patient_id, clinic_id, item_id)
+                   values (%s, %s, %s, %s, %s)""",
+                [question["id"], self.request, self.patient, self.person.clinic_id, item],
+            )
+            self.note("question_copied", item)
+
+    def end_question(self, item: UUID, outcome: str) -> None:
+        ended = self.conn.execute(
+            """update doctor_question_item set outcome = %s, closed_at = now(), closed_by = %s
+               where request_id = %s and item_id = %s and outcome = 'waiting' returning item_id""",
+            [outcome, self.person.id, self.request, item],
+        ).fetchone()
+        if not ended:
+            raise HTTPException(409, "No question is waiting for this item.")
+        self.note(f"question_closed:{outcome}", item)
+
+    def _close_question(self, item: UUID, document: UUID | None) -> None:
+        """A page that arrived after the question answers it. Otherwise it is no longer needed."""
+        self.conn.execute(
+            """update doctor_question_item i set closed_at = now(), closed_by = %(me)s,
+                 outcome = case when d.id is null then 'withdrawn' else 'answered' end, document_id = d.id
+               from doctor_question n left join document d on d.id = %(document)s and d.added_at > n.copied_at
+               where n.id = i.question_id and i.request_id = %(request)s and i.item_id = %(item)s
+                 and i.outcome = 'waiting'""",
+            {"me": self.person.id, "document": document, "request": self.request, "item": item},
+        )
+
+    def move_on(self) -> None:
+        """The request's status always follows from its items."""
+        self.conn.execute(
+            """update request set status = case
+                 when open.n = 0 then 'ready' when open.n = open.asked then 'waiting_for_doctor'
+                 else 'needs_review' end
+               from (
+                 select count(*) as n, count(q.item_id) as asked from item_result r
+                 left join doctor_question_item q
+                   on q.request_id = r.request_id and q.item_id = r.item_id and q.outcome = 'waiting'
+                 where r.request_id = %(id)s and r.settled_by is null and r.status <> 'not_needed'
+               ) open where id = %(id)s""",
+            {"id": self.request},
+        )
+
+
+@contextmanager
+def reviewing(shared: Services, person: Person, request_id: UUID, seen: int) -> Iterator[Review]:
+    """Refuses to change a request that someone else changed since this person opened it."""
+    try:
+        with acting_as(shared.pool, person.id) as conn:
+            patient = patient_of(conn, request_id)
+            current = conn.execute(
+                """update request set version = version + 1
+                   where id = %s and version = %s and status = any (%s) returning id""",
+                [request_id, seen, list(BEING_WORKED_ON)],
+            ).fetchone()
+            if not current:
+                raise HTTPException(409, "This request was changed or sent. Refresh to see it.")
+            review = Review(conn, shared, person, request_id, patient)
+            yield review
+            review.move_on()
+    except RestrictViolation:
+        raise HTTPException(409, "This item cannot be changed that way.") from None
+    except UniqueViolation:
+        raise HTTPException(409, "A question about this item is already waiting.") from None

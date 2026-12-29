@@ -86,7 +86,7 @@ PATIENTS = [
         sent=Sent(-13),
         decided=Decided(
             "not_approved", -8, "DEMO-0533",
-            "Headache and migraine days appear only in a patient diary, not in a clinician's note.",
+            "The note does not give the dose of the two medicines tried.",
         ),
     ),
     DemoPatient(

@@ -101,7 +101,7 @@ function NextToSend({ rows }: { rows: WorkItem[] }) {
               return (
                 <tr key={row.id}>
                   <td className="when">
-                    <strong>{row.name}</strong>
+                    <Link to={`/requests/${row.id}`}>{row.name}</Link>
                     <div className="soft small num">
                       {showDay(row.born)}, MRN {row.mrn}
                     </div>

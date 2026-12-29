@@ -23,6 +23,7 @@ def text(longest: int) -> Any:
 
 
 Name = Annotated[str, text(120)]
+Heading = Annotated[str, text(80)]
 Sentence = Annotated[str, text(2000)]
 
 
@@ -120,9 +121,9 @@ def copy_newest(conn: Conn, draft: UUID, checklist: UUID, person: Person) -> Non
     )
     conn.execute(
         """insert into checklist_item
-             (version_id, item_key, position, wording, applies_to, rule, policy_version_id,
+             (version_id, item_key, position, section, title, wording, applies_to, rule, policy_version_id,
               policy_quote, retired)
-           select v.id, i.item_key, i.position, i.wording, i.applies_to, i.rule,
+           select v.id, i.item_key, i.position, i.section, i.title, i.wording, i.applies_to, i.rule,
              i.policy_version_id, i.policy_quote, i.retired
            from checklist_version v join checklist_item i on i.version_id = v.based_on_id
            where v.id = %s""",

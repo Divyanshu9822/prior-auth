@@ -4,7 +4,7 @@ from datetime import date
 from typing import Any
 
 from prior_auth.db import Conn
-from prior_auth.requests.worklist import OPEN, ROWS
+from prior_auth.requests.worklist import OPEN, blank, rows_where
 
 SOON = 7
 WEEKS = 6
@@ -44,20 +44,11 @@ where w.id is not null or (u.active and exists (
 group by u.id, u.name order by u.name
 """  # noqa: S608
 
-NEXT_TO_SEND = ROWS.replace("where (%(view)s", f"where {TO_SEND} and (%(view)s")
+NEXT_TO_SEND = rows_where(TO_SEND)
 
 
 def overview(conn: Conn, today: date) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "today": today,
-        "view": "all",
-        "limit": NEXT,
-        "owner": None,
-        "name": None,
-        "born": None,
-        "after_due": None,
-        "after_id": None,
-    }
+    values = blank(today, NEXT)
     return {
         "figures": conn.execute(OPEN + FIGURES, values).fetchone(),
         "weeks": conn.execute(OPEN + BY_WEEK, values).fetchall(),

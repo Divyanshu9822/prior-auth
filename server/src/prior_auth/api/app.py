@@ -16,6 +16,7 @@ from prior_auth.checklists import routes as checklists
 from prior_auth.config import Settings
 from prior_auth.db import nobody, open_pool
 from prior_auth.migrate import WrongMode
+from prior_auth.requests import review_routes as review
 from prior_auth.requests import routes as requests
 
 log = logging.getLogger(__name__)
@@ -66,7 +67,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse({"detail": f"Check these fields: {', '.join(fields)}."}, 422)
 
     api = APIRouter(prefix="/api")
-    for module in (sign_in_routes, people, requests, checklists, library, activity):
+    for module in (sign_in_routes, people, requests, review, checklists, library, activity):
         api.include_router(module.router)
 
     @api.get("/health")

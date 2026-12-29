@@ -17,132 +17,176 @@
   "rules": [
     {
       "key": "signs",
+      "section": "Diagnosis",
+      "title": "Signs of chronic migraine",
       "applies_to": "first",
       "wording": "Chronic migraine, diagnosed from its usual signs: how the pain feels, how strong it is, and nausea or sensitivity to light and sound",
       "source": "policy"
     },
     {
       "key": "three_months",
+      "section": "Diagnosis",
+      "title": "How long the headaches have gone on",
       "applies_to": "first",
       "wording": "Headaches for at least 3 months",
       "source": "policy"
     },
     {
       "key": "headache_days",
+      "section": "Diagnosis",
+      "title": "Headache days a month",
       "applies_to": "first",
       "wording": "At least 15 headache days a month",
       "source": "policy"
     },
     {
       "key": "migraine_days",
+      "section": "Diagnosis",
+      "title": "Migraine days a month",
       "applies_to": "first",
       "wording": "At least 8 migraine days a month",
       "source": "policy"
     },
     {
       "key": "migraine_hours",
+      "section": "Diagnosis",
+      "title": "How long a migraine lasts",
       "applies_to": "first",
       "wording": "Migraines that last 4 hours or more on a migraine day",
       "source": "policy"
     },
     {
       "key": "pain",
+      "section": "Diagnosis",
+      "title": "How strong the pain is",
       "applies_to": "first",
       "wording": "Pain that is moderate to severe",
       "source": "policy"
     },
     {
       "key": "daily_life_score",
+      "section": "Diagnosis",
+      "title": "Effect on daily life, with a score",
       "applies_to": "first",
       "wording": "A large effect on daily life, measured with a scale that will be used again each time",
       "source": "policy"
     },
     {
       "key": "two_medicines",
+      "section": "Treatment so far",
+      "title": "Medicines tried",
       "applies_to": "first",
       "wording": "Two medicines from two different classes, 2 months each at the usual effective dose, without enough benefit, or not suitable",
       "source": "policy"
     },
     {
       "key": "cgrp",
+      "section": "Treatment so far",
+      "title": "Use of a CGRP medicine",
       "applies_to": "both",
       "wording": "If a CGRP medicine will continue alongside: it helped, but chronic migraine remains",
       "source": "policy"
     },
     {
       "key": "therapy",
+      "section": "Treatment so far",
+      "title": "Behavioral therapy",
       "applies_to": "first",
       "wording": "Behavioral therapy was considered, such as CBT, biofeedback or relaxation",
       "source": "guide"
     },
     {
       "key": "other_treatments",
+      "section": "Treatment so far",
+      "title": "Other treatments used with it",
       "applies_to": "both",
       "wording": "Any other treatments that will be used with it",
       "source": "guide"
     },
     {
       "key": "product",
+      "section": "Planned treatment",
+      "title": "Product planned",
       "applies_to": "both",
       "wording": "The product is approved for chronic migraine, which means onabotulinumtoxinA",
       "source": "policy"
     },
     {
       "key": "dose",
+      "section": "Planned treatment",
+      "title": "Dose and injection sites",
       "applies_to": "first",
       "wording": "155 units in total, 5 per site, with the sites listed",
       "source": "policy"
     },
     {
       "key": "weeks_between",
+      "section": "Planned treatment",
+      "title": "Time between treatments",
       "applies_to": "both",
       "wording": "At least 12 weeks between treatments",
       "source": "policy"
     },
     {
       "key": "nothing_against",
+      "section": "Planned treatment",
+      "title": "Safety conditions and allergies",
       "applies_to": "both",
       "wording": "No unsafe condition, allergy to the product, severe clotting disorder or infection at the site",
       "source": "policy"
     },
     {
       "key": "migraine_days_down",
+      "section": "Result of the last round",
+      "title": "Migraine days, before and after",
       "applies_to": "repeat",
       "wording": "Migraine days a month are down by at least half",
       "source": "policy"
     },
     {
       "key": "migraine_episodes_down",
+      "section": "Result of the last round",
+      "title": "Migraine episodes, before and after",
       "applies_to": "repeat",
       "wording": "Migraine episodes a month are down by at least half",
       "source": "policy"
     },
     {
       "key": "daily_life_better",
+      "section": "Result of the last round",
+      "title": "Daily life, before and after",
       "applies_to": "repeat",
       "wording": "A clear improvement in daily life on the same scale as before",
       "source": "policy"
     },
     {
       "key": "therapy_assessed",
+      "section": "Treatment so far",
+      "title": "Behavioral therapy",
       "applies_to": "repeat",
       "wording": "Behavioral therapy was assessed, and used where it fits",
       "source": "policy"
     },
     {
       "key": "better_with_cgrp",
+      "section": "Treatment so far",
+      "title": "Use together with a CGRP medicine",
       "applies_to": "repeat",
       "wording": "If used with a CGRP medicine: better than either one alone",
       "source": "policy"
     },
     {
       "key": "repeat_dose",
+      "section": "Planned treatment",
+      "title": "Dose",
       "applies_to": "repeat",
       "wording": "155 to 195 units",
       "source": "policy"
     },
     {
       "key": "numbers_recorded",
+      "section": "Result of the last round",
+      "title": "Headache numbers, before and after",
       "applies_to": "repeat",
       "wording": "Headache days, migraine days and length recorded at the start and after each round",
       "source": "guide"

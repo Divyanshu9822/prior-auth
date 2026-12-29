@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 import psycopg
 from psycopg import Connection
 from psycopg.rows import DictRow, dict_row
+from psycopg.types.json import Jsonb
 
 from prior_auth.access.passwords import hash_password
 from prior_auth.audit.chain import FIELDS, FIRST, Entry, seal
@@ -18,10 +19,11 @@ from prior_auth.demo.checklist import add_botox
 from prior_auth.demo.patients import PATIENTS, DemoPatient
 from prior_auth.demo.pdf import one_page
 from prior_auth.demo.people import CLINIC, DEMO_PASSWORD, PEOPLE
+from prior_auth.demo.records import RECORDS, Page, Record
 from prior_auth.documents.files import DiskFiles, FileStore
 
+LOOKED_IN = ["Visit notes", "Diagnoses and medicines", "Test results and scores", "Scanned files"]
 TREATMENT, REGION = "botox_chronic_migraine", "J15"
-SETTLED = ("found", "not_needed")
 
 type Conn = Connection[DictRow]
 
@@ -126,27 +128,64 @@ class DemoClinic:
         read_on = min([-8, *([p.sent.day - 2] if p.sent else [])])
         self._happened(self._at(read_on, 8), "access", "record_read", **about)
         self._happened(self._at(read_on, 8, 2), "request", "checklist_filled", **about)
+        record = RECORDS[p.name]
+        pages = {key: self._add_page(patient, page) for key, page in record.pages.items()}
         for item in self.items:
             if item["applies_to"] in ("both", p.round):
-                self._add_result(p, item, patient, request, owner)
+                self._add_result(p, item, patient, request, owner, record, pages)
         if p.question:
             self._ask(p, patient, request, owner)
         if p.sent:
             self._send(p, patient, request, owner)
 
-    def _add_result(
-        self, p: DemoPatient, item: DictRow, patient: UUID, request: UUID, owner: UUID
-    ) -> None:
-        status = p.items.get(item["item_key"], p.all_items)
-        settled = p.confirmed and status in SETTLED
+    def _add_page(self, patient: UUID, page: Page) -> UUID:
+        document, content = uuid4(), one_page([page.title, *page.text.split("\n")])
+        file_id = self._save_file(patient, "document", content)
         self.conn.execute(
-            """insert into item_result (request_id, patient_id, clinic_id, checklist_version_id, item_id,
-                 status, settled_by, settled_at) values (%s, %s, %s, %s, %s, %s, %s, %s)""",
+            """insert into document (id, clinic_id, patient_id, source, ehr_ref, title, written_on,
+                 author, signed, usable, file_id)
+               values (%s, %s, %s, 'ehr', %s, %s, %s, %s, %s, %s, %s)""",
             [
-                request, patient, self.clinic, self.version, item["id"], status,
-                owner if settled else None, self._at(-7, 10) if settled else None,
+                document, self.clinic, patient, f"DocumentReference/demo-{document}", page.title,
+                self._day(page.day), page.author, "yes" if page.author else "no", page.usable, file_id,
             ],
         )  # fmt: skip
+        self.conn.execute(
+            """insert into document_page (document_id, patient_id, clinic_id, number, body, reader)
+               values (%s, %s, %s, 1, %s, 'demo')""",
+            [document, patient, self.clinic, page.text],
+        )
+        return document
+
+    def _add_result(
+        self, p: DemoPatient, item: DictRow, patient: UUID, request: UUID, owner: UUID,
+        record: Record, pages: dict[str, UUID],
+    ) -> None:  # fmt: skip
+        status = p.items.get(item["item_key"], p.all_items)
+        settled = p.confirmed and status == "found"
+        at = self._at(-7, 10) if not p.sent else self._at(p.sent.day, 9)
+        self.conn.execute(
+            """insert into item_result (request_id, patient_id, clinic_id, checklist_version_id,
+                 item_id, status, looked_in) values (%s, %s, %s, %s, %s, %s, %s)""",
+            [request, patient, self.clinic, self.version, item["id"], status, Jsonb(LOOKED_IN)],
+        )
+        for found in [] if status == "missing" else record.found.get(item["item_key"], []):
+            self.conn.execute(
+                """insert into proof (request_id, item_id, patient_id, clinic_id, document_id,
+                     page_number, quote, value, found_by, state, decided_by, decided_at)
+                   values (%s, %s, %s, %s, %s, 1, %s, %s, 'code', %s, %s, %s)""",
+                [
+                    request, item["id"], patient, self.clinic, pages[found.page], found.quote,
+                    Jsonb({"text": found.value}), "accepted" if settled else "suggested",
+                    owner if settled else None, at if settled else None,
+                ],
+            )  # fmt: skip
+        if settled:
+            self.conn.execute(
+                """update item_result set settled_by = %s, settled_at = %s
+                   where request_id = %s and item_id = %s""",
+                [owner, at, request, item["id"]],
+            )
 
     def _ask(self, p: DemoPatient, patient: UUID, request: UUID, owner: UUID) -> None:
         assert p.question is not None  # noqa: S101
@@ -173,7 +212,8 @@ class DemoClinic:
     def _send(self, p: DemoPatient, patient: UUID, request: UUID, owner: UUID) -> None:
         assert p.sent is not None  # noqa: S101
         package, sent_at = uuid4(), self._at(p.sent.day, 10, 41)
-        file_id = self._save_package(patient)
+        content = one_page(["Demo package", "Made up. Not a real patient record."])
+        file_id = self._save_file(patient, "package", content)
         self.conn.execute(
             """insert into package (id, request_id, patient_id, clinic_id, number, file_id, built_by,
                  built_at) values (%s, %s, %s, %s, 1, %s, %s, %s)""",
@@ -198,14 +238,13 @@ class DemoClinic:
             )  # fmt: skip
             self._happened(at, "request", f"decided:{p.decided.outcome}", **about)
 
-    def _save_package(self, patient: UUID) -> UUID:
-        content = one_page(["Demo package", "Made up. Not a real patient record."])
+    def _save_file(self, patient: UUID, kind: str, content: bytes) -> UUID:
         file_id, name = uuid4(), uuid4()
         self.conn.execute(
             """insert into stored_file (id, clinic_id, patient_id, kind, object_key, media_type, bytes,
-                 sha256, key_name) values (%s, %s, %s, 'package', %s, 'application/pdf', %s, %s, %s)""",
+                 sha256, key_name) values (%s, %s, %s, %s, %s, 'application/pdf', %s, %s, %s)""",
             [
-                file_id, self.clinic, patient, name, len(content),
+                file_id, self.clinic, patient, kind, name, len(content),
                 hashlib.sha256(content).digest(), self.files.key_name,
             ],
         )  # fmt: skip

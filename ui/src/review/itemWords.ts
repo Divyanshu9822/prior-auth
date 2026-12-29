@@ -1,0 +1,60 @@
+import {
+  Check,
+  Circle,
+  CircleAlert,
+  CircleDashed,
+  CircleX,
+  Clock,
+  Minus,
+  type LucideIcon,
+} from "lucide-react";
+
+import type { Tone } from "../shared/Status";
+import type { Doc, Item, ItemStatus } from "../shared/types";
+
+type Badge = [text: string, tone: Tone, icon: LucideIcon];
+
+const BADGES: Record<ItemStatus, Badge> = {
+  found: ["To confirm", "info", Circle],
+  not_met: ["Not met", "bad", CircleX],
+  unclear: ["Unclear", "warn", CircleAlert],
+  missing: ["Missing", "bad", CircleDashed],
+  could_not_check: ["Could not check", "warn", CircleAlert],
+  not_needed: ["Not needed", "quiet", Minus],
+};
+
+export const isDone = (item: Item) => item.settled_by !== null || item.status === "not_needed";
+
+export function badgeOf(item: Item): Badge {
+  if (item.status === "not_needed") return BADGES.not_needed;
+  if (item.settled_by) return ["Confirmed", "good", Check];
+  if (item.question) return ["Waiting for doctor", "quiet", Clock];
+  return BADGES[item.status];
+}
+
+export const signedBy = (doc: Doc) =>
+  doc.signed === "yes" ? `Signed by ${doc.author ?? "the author"}` : "Not signed";
+
+/** Why the search could not settle an item by itself. */
+export function reasonFor(item: Item, documents: Doc[]): string {
+  const pages = item.proofs.map((proof) => documents.find((doc) => doc.id === proof.document_id));
+  if (item.status === "missing") return "Not found in the record";
+  if (item.status === "not_met") return "The record does not meet this rule";
+  if (item.status === "could_not_check") return "Part of the record could not be read";
+  if (pages.length > 0 && pages.every((doc) => doc?.signed !== "yes"))
+    return "The note is not signed";
+  if (pages.length > 1) return "The pages do not agree";
+  if (documents.some((doc) => doc.usable === "wrong_patient"))
+    return "One of the pages may belong to someone else";
+  return "The record is not clear";
+}
+
+/** Names the topics only. It must not hint at the rule, or mention approval or payment. */
+export function questionFor(items: Item[]): string {
+  const ask = (item: Item) =>
+    `Please review the record for this topic, and correct or complete it if needed: ${item.title}.`;
+  const end = "If this is not known or cannot be determined, please say so.";
+  const [first] = items;
+  if (items.length === 1 && first) return `${ask(first)} ${end}`;
+  return `${items.map((item, n) => `${n + 1}. ${ask(item)}`).join("\n\n")}\n\n${end}`;
+}

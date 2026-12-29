@@ -69,7 +69,7 @@ ALLOWED = {
         ADD_PROOF % "mary_note",
         DECIDE % "priya",
         "update request set status = 'ready' where id = '{mary_request}'",
-        "update item_result set settled_by = '{priya}', settled_at = now() where request_id = '{mary_request}'",
+        "update item_result set status = 'not_needed', settle_note = 'x', settled_by = '{priya}', settled_at = now() where request_id = '{mary_request}'",
     ],
     "marcus": [
         "select from request",
@@ -159,3 +159,17 @@ def test_retention_removes_a_patient_and_everything_about_them(caller: Caller) -
         )
     assert caller.run("delete from request where id = '{mary_request}'")
     assert caller.run("delete from patient where id = '{mary}'")
+
+
+def test_nothing_is_settled_without_signed_proof(caller: Caller) -> None:
+    settle = "update item_result set settled_by = '{priya}', settled_at = now() where request_id = '{mary_request}' and item_id = '{%s}'"
+    caller.become("priya")
+    assert caller.is_refused(settle % "migraine_days")
+    assert caller.is_refused(settle % "pain")
+
+
+def test_what_was_sent_is_locked(caller: Caller) -> None:
+    caller.become("dana")
+    assert caller.is_refused(
+        "update item_result set status = 'missing', settled_by = null, settled_at = null where request_id = '{william_request}'"
+    )

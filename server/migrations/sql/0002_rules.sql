@@ -49,3 +49,32 @@ begin
   return new;
 end $$;
 create trigger set_last_valid_day before insert or update on decision for each row execute function set_last_valid_day();
+
+-- An item is settled only by an accepted finding from a signed page or a coded record, or by a reason why it does not apply.
+create function settling_needs_proof() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if new.status = 'not_needed' and coalesce(trim(new.settle_note), '') <> '' then return new; end if;
+  if new.status = 'found' and exists (
+    select from proof p left join document d on d.id = p.document_id
+    where p.request_id = new.request_id and p.item_id = new.item_id and p.state = 'accepted' and (p.document_id is null or d.signed = 'yes')
+  ) then return new; end if;
+  raise exception 'this item has no signed proof yet' using errcode = 'restrict_violation';
+end $$;
+create trigger settling_needs_proof before insert or update on item_result for each row when (new.settled_by is not null) execute function settling_needs_proof();
+
+-- What was sent stays as it was sent.
+create function sent_is_locked() returns trigger language plpgsql as $$
+begin
+  if starts_with(current_user, 'app_') and current_user <> 'app_retention'
+    and exists (select from request where id = new.request_id and status in ('sent', 'approved', 'partly_approved', 'not_approved', 'rejected', 'closed')) then
+    raise exception 'this request was sent and can no longer change' using errcode = 'restrict_violation';
+  end if;
+  return new;
+end $$;
+do $$
+declare t text;
+begin
+  foreach t in array array['item_result', 'proof', 'doctor_question', 'doctor_question_item'] loop
+    execute format('create trigger sent_is_locked before insert or update on %I for each row execute function sent_is_locked()', t);
+  end loop;
+end $$;

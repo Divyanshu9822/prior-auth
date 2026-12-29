@@ -10,6 +10,7 @@ import { ChoosePassword } from "../signin/ChoosePassword";
 import { ForgotPassword } from "../signin/ForgotPassword";
 import { LockScreen } from "../signin/LockScreen";
 import { SignIn } from "../signin/SignIn";
+import { RequestPage } from "../review/RequestPage";
 import { WorkListPage } from "../worklist/WorkListPage";
 import { SearchProvider } from "../worklist/search";
 import { Shell } from "./Shell";
@@ -55,6 +56,7 @@ function Inside() {
         <Routes>
           {manager && <Route path="/overview" element={<OverviewPage />} />}
           {staff && <Route path="/work" element={<WorkListPage />} />}
+          {staff && <Route path="/requests/:id" element={<RequestPage />} />}
           {hasRole(person, "manager", "administrator") && (
             <Route path="/activity" element={<ActivityPage />} />
           )}

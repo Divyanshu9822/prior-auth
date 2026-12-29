@@ -3,8 +3,8 @@ import pytest
 from tests.database.caller import Caller
 
 DRAFT = "insert into checklist_version (id, checklist_id, clinic_id, number, answer_days, approval_days, created_by) values ('{clinic}', '{checklist}', '{clinic}', 2, 7, 120, '{%s}')"
-ADD_ITEM = """insert into checklist_item (version_id, item_key, position, wording, rule, policy_version_id, policy_quote)
-  values ('{%s}', 'new', 1, 'new', '{{}}', '{policy_version}', 'q')"""
+ADD_ITEM = """insert into checklist_item (version_id, item_key, position, section, title, wording, rule, policy_version_id, policy_quote)
+  values ('{%s}', 'new', 1, 'Section', 'Title', 'new', '{{}}', '{policy_version}', 'q')"""
 SEND = "update checklist_version set state = 'in_review' where number = 2"
 APPROVE = "update checklist_version set state = 'approved', approved_at = now(), effective_from = '2030-01-01', approved_by = '{%s}' where number = 2"
 REWORD = "update checklist_item set wording = 'better' where version_id = '{clinic}'"

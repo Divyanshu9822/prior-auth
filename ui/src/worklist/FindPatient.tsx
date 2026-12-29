@@ -1,6 +1,6 @@
 import { Search } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 
 import { useSearch } from "./search";
 
@@ -11,10 +11,18 @@ export function FindPatient() {
   const [typed, setTyped] = useState(text);
   const [last, setLast] = useState(text);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [place, setPlace] = useState(pathname);
 
   // The list's own "Clear search" button empties this box too.
   if (last !== text) {
     setLast(text);
+    if (typed.trim() !== text) setTyped(text);
+  }
+
+  // Opening another page drops a search that has not started, so it cannot pull the person back.
+  if (place !== pathname) {
+    setPlace(pathname);
     if (typed.trim() !== text) setTyped(text);
   }
 

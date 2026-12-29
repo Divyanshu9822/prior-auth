@@ -50,11 +50,11 @@ def add_botox(
         [version, checklist, clinic, source["answer_days"], source["approval_days"], written_by],
     )
     conn.cursor().executemany(
-        """insert into checklist_item (version_id, item_key, position, wording, applies_to, rule,
-             policy_version_id, editors) values (%s, %s, %s, %s, %s, %s, %s, %s)""",
+        """insert into checklist_item (version_id, item_key, position, section, title, wording, applies_to, rule,
+             policy_version_id, editors) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
         [
             (
-                version, item["key"], number, item["wording"], item["applies_to"],
+                version, item["key"], number, item["section"], item["title"], item["wording"], item["applies_to"],
                 Jsonb({"source": item["source"], "library": True}), policy_version, [written_by],
             )
             for number, item in enumerate(source["rules"], 1)

@@ -28,6 +28,8 @@ test("a new treatment goes from draft to use with two people", async ({ page }) 
   await expect(page.getByRole("heading", { name })).toBeVisible();
   await expect(page.getByRole("button", { name: "Send for approval" })).toBeDisabled();
   await page.getByRole("button", { name: "Add a rule" }).click();
+  await page.getByLabel("Topic").fill("How long the pain has lasted");
+  await page.getByLabel("Group").fill("Diagnosis");
   await page.getByLabel("What must be shown").fill("Back pain for 3 months");
   await page.getByLabel("Sentence in the policy").fill("Pain of at least 3 months.");
   await page.getByRole("button", { name: "Save rule" }).click();
@@ -64,7 +66,7 @@ test("a policy change makes a new version and keeps the old one", async ({ page 
   await page.getByLabel("Policy version").fill("8");
   await page.getByLabel("Policy in effect from").fill("2027-03-01");
   await page.getByRole("button", { name: "Start draft" }).click();
-  await page.getByRole("button", { name: /^Edit: At least 15 headache days/ }).click();
+  await page.getByRole("button", { name: "Edit: Headache days a month" }).click();
   await page.getByLabel("What must be shown").fill("At least 14 headache days a month");
   await page.getByRole("button", { name: "Save rule" }).click();
   await expect(page.getByRole("row", { name: /At least 14 headache days/ })).toContainText(
@@ -73,7 +75,7 @@ test("a policy change makes a new version and keeps the old one", async ({ page 
   await page.getByRole("button", { name: "Send for approval" }).click();
   await expect(page.getByText(/another manager must approve it/)).toBeVisible();
   await page.getByLabel("Version", { exact: true }).selectOption("1");
-  await expect(page.getByRole("cell", { name: "At least 15 headache days a month" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: /At least 15 headache days a month/ })).toBeVisible();
 });
 
 test("an administrator reads checklists and cannot change them", async ({ page }) => {

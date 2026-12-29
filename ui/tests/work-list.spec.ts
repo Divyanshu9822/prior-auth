@@ -52,3 +52,11 @@ for (const width of [390, 768, 1280]) {
     }
   });
 }
+
+test("opening a patient cancels a search that has not started yet", async ({ page }) => {
+  await signIn(page, "Priya Demo");
+  await page.getByLabel("Find a patient").fill("Rob");
+  await page.getByRole("link", { name: "John Doe" }).click();
+  await page.waitForTimeout(600);
+  await expect(page.getByRole("heading", { name: "John Doe", level: 1 })).toBeVisible();
+});

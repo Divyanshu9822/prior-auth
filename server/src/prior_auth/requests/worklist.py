@@ -51,11 +51,11 @@ with open_request as (
 )
 """
 
-ROWS = """
+_ROWS = """
 select w.*, o.name as owner, i.missing, i.unclear, i.not_met, i.to_confirm, i.with_doctor
 from (
   select * from work
-  where (%(view)s = 'all' or view = %(view)s)
+  where __WANTED__
     and (%(after_id)s::uuid is null or (due, id) > (%(after_due)s::date, %(after_id)s))
   order by due, id limit %(limit)s
 ) w
@@ -79,7 +79,21 @@ cross join lateral (
 order by w.due, w.id
 """
 
+
+def rows_where(wanted: str) -> str:
+    return _ROWS.replace("__WANTED__", wanted)
+
+
+ROWS = rows_where("(%(view)s = 'all' or view = %(view)s)")
+ONE = rows_where("id = %(id)s")
+
 COUNTS = "select view, count(*) as n from work group by view"
+
+
+def blank(today: date, limit: int = PAGE + 1) -> dict[str, Any]:
+    """Every value the queries expect, asking for everything."""
+    names = ("owner", "name", "born", "after_due", "after_id")
+    return {"today": today, "view": "all", "limit": limit, **dict.fromkeys(names)}
 
 
 def escape_like(text: str) -> str:
@@ -105,15 +119,13 @@ def find_work(
     search: str | None,
     after: tuple[date, UUID] | None,
 ) -> dict[str, Any]:
-    values = {
-        "today": today,
+    values = blank(today) | {
         "view": view,
         "owner": owner,
         "name": f"%{escape_like(search)}%" if search else None,
         "born": read_date(search) if search else None,
         "after_due": after[0] if after else None,
         "after_id": after[1] if after else None,
-        "limit": PAGE + 1,
     }
     rows = conn.execute(OPEN + ROWS, values).fetchall()
     counts = {row["view"]: row["n"] for row in conn.execute(OPEN + COUNTS, values)}

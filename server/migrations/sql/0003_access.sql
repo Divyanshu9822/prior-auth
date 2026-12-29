@@ -265,7 +265,7 @@ grant insert on policy, checklist to app_api;
 grant insert on checklist_suggestion to app_api, app_worker;
 grant insert on checklist_version, checklist_item to app_api;
 grant update (state, effective_from, approved_by, approved_at, answer_days, approval_days, library_edition) on checklist_version to app_api;
-grant update (wording, position, applies_to, rule, policy_version_id, policy_quote, retired) on checklist_item to app_api;
+grant update (section, title, wording, position, applies_to, rule, policy_version_id, policy_quote, retired) on checklist_item to app_api;
 grant update (state, final_wording, decided_by, decided_at) on checklist_suggestion to app_api;
 alter table checklist_version enable row level security;
 alter table checklist_item enable row level security;

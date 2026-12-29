@@ -2,7 +2,7 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 
 import { api } from "../shared/api";
-import { Area } from "../shared/Field";
+import { Area, Field } from "../shared/Field";
 import type { AppliesTo, ChecklistVersion, Rule } from "../shared/types";
 import { FormDialog } from "./FormDialog";
 
@@ -23,6 +23,8 @@ export function RuleTable({ version, canWrite, onChanged }: Props) {
 
   async function save(values: Record<string, string>) {
     const rule = {
+      section: values.section,
+      title: values.title,
       wording: values.wording,
       policy_quote: values.policy_quote?.trim() || null,
       applies_to: values.applies_to,
@@ -66,8 +68,9 @@ export function RuleTable({ version, canWrite, onChanged }: Props) {
               {version.rules.map((rule) => (
                 <tr key={rule.id} className={rule.retired ? "off" : ""}>
                   <td>
-                    {rule.wording}
-                    {rule.retired && <strong> (retired)</strong>}
+                    <strong>{rule.title}</strong>
+                    {rule.retired && " (retired)"}
+                    <div>{rule.wording}</div>
                     {rule.policy_quote && (
                       <div className="soft small">Policy: {rule.policy_quote}</div>
                     )}
@@ -82,7 +85,7 @@ export function RuleTable({ version, canWrite, onChanged }: Props) {
                     <td>
                       <button
                         className="link"
-                        aria-label={`Edit: ${rule.wording}`}
+                        aria-label={`Edit: ${rule.title}`}
                         onClick={() => setOpen(rule)}
                       >
                         Edit
@@ -112,6 +115,14 @@ export function RuleTable({ version, canWrite, onChanged }: Props) {
 function RuleFields({ rule }: { rule: Rule | null }) {
   return (
     <>
+      <div className="pair">
+        <Field name="title" label="Topic" maxLength={80} defaultValue={rule?.title} />
+        <Field name="section" label="Group" maxLength={80} defaultValue={rule?.section} />
+      </div>
+      <p className="soft small">
+        Questions to doctors use the topic, so leave the target out. Write "Headache days a month",
+        not "15 or more headache days".
+      </p>
       <Area
         name="wording"
         label="What must be shown"

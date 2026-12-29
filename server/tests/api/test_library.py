@@ -43,7 +43,13 @@ def test_update_is_a_draft_that_keeps_the_clinics_own_rules(
     checklist = item["checklist_id"]
     path = f"/api/checklists/{checklist}"
     draft = client.post(f"{path}/drafts", json={}).json()["id"]
-    house = {"wording": "House rule", "policy_quote": "Ours", "applies_to": "both"}
+    house = {
+        "section": "Ours",
+        "title": "House",
+        "wording": "House rule",
+        "policy_quote": "Ours",
+        "applies_to": "both",
+    }
     client.post(f"/api/checklist-versions/{draft}/rules", json=house)
     client.post(f"/api/checklist-versions/{draft}/send")
     client = signed_in("marcus")

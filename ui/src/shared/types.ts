@@ -108,6 +108,8 @@ export interface ChecklistSummary {
 
 export interface Rule {
   id: string;
+  section: string;
+  title: string;
   wording: string;
   /** The payer's own sentence, when someone copied it. */
   policy_quote: string | null;
@@ -159,4 +161,53 @@ export interface Overview {
   weeks: { week: string; approved: number; not_yet: number }[];
   people: { id: string; name: string; todo: number; waiting: number; due_soon: number }[];
   next: WorkItem[];
+}
+
+export type ItemStatus =
+  "found" | "not_met" | "unclear" | "missing" | "could_not_check" | "not_needed";
+
+export interface Proof {
+  id: string;
+  document_id: string | null;
+  page: number | null;
+  quote: string | null;
+  value: string | null;
+}
+
+export interface Item {
+  id: string;
+  section: string;
+  title: string;
+  wording: string;
+  policy_quote: string | null;
+  policy_label: string;
+  source_url: string;
+  status: ItemStatus;
+  looked_in: string[];
+  settle_note: string | null;
+  settled_by: string | null;
+  settled_at: string | null;
+  proofs: Proof[];
+  /** The question that waits for the doctor, if there is one. */
+  question: string | null;
+  asked_on: string | null;
+  waited: number | null;
+}
+
+export interface Doc {
+  id: string;
+  title: string;
+  written_on: string | null;
+  author: string | null;
+  signed: "yes" | "no" | "unknown";
+  usable: "checking" | "yes" | "wrong_patient" | "entered_in_error" | "unreadable";
+  source: "ehr" | "upload";
+  pages: number;
+}
+
+export interface OpenRequest {
+  request: WorkItem;
+  can_edit: boolean;
+  items: Item[];
+  documents: Doc[];
 }
