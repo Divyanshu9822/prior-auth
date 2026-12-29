@@ -11,12 +11,89 @@ body {
   grid-row: 2;
 }
 .demo-strip {
-  padding: 4px 24px;
+  position: relative;
+  padding-right: 40px;
   background: var(--violet);
   color: #fff;
   font-size: 13px;
   line-height: 18px;
-  text-align: center;
+  overflow: hidden;
+}
+.demo-strip .track {
+  display: flex;
+  width: max-content;
+  animation: slide 60s linear infinite;
+}
+.demo-strip ul {
+  display: flex;
+  flex: none;
+  min-width: 100vw;
+  justify-content: space-around;
+}
+.demo-strip li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 32px;
+  white-space: nowrap;
+}
+.demo-strip li:first-child {
+  font-weight: 600;
+}
+.demo-strip li .icon {
+  width: 15px;
+  height: 15px;
+}
+.demo-strip:hover .track,
+.demo-strip.paused .track {
+  animation-play-state: paused;
+}
+.demo-strip button {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  border: 0;
+  background: var(--violet);
+  color: #fff;
+  cursor: pointer;
+}
+.demo-strip button .icon {
+  width: 14px;
+  height: 14px;
+}
+.demo-strip :focus-visible {
+  outline-color: #fff;
+  outline-offset: -2px;
+}
+@keyframes slide {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .demo-strip {
+    padding: 0;
+  }
+  .demo-strip .track {
+    width: auto;
+    animation: none;
+  }
+  .demo-strip ul {
+    flex: 1;
+    flex-wrap: wrap;
+    min-width: 0;
+    justify-content: center;
+  }
+  .demo-strip li {
+    padding: 4px 16px;
+    white-space: normal;
+  }
+  .demo-strip [aria-hidden="true"]:not(svg),
+  .demo-strip button {
+    display: none;
+  }
 }
 .shell {
   display: grid;
@@ -101,6 +178,15 @@ body {
   margin-right: 8px;
   text-align: right;
   line-height: 18px;
+}
+/* Labels for screen readers are placed absolutely. Each part that scrolls holds its own. */
+main,
+.scroll,
+.desk,
+.table-wrap,
+.review > *,
+.package > * {
+  position: relative;
 }
 main {
   overflow: auto;

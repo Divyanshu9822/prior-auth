@@ -14,16 +14,13 @@ import { RequestPage } from "../review/RequestPage";
 import { WorkListPage } from "../worklist/WorkListPage";
 import { SearchProvider } from "../worklist/search";
 import { Shell } from "./Shell";
+import { DemoNotice } from "./DemoNotice";
 
 export function App() {
   const { session, person, locked } = useSession();
   return (
     <>
-      {session.mode === "demo" && (
-        <aside className="demo-strip" aria-label="Demo notice">
-          Demo. Every patient and result here is made up.
-        </aside>
-      )}
+      {session.mode === "demo" && <DemoNotice />}
       <Routes>
         <Route path="/set-password" element={<ChoosePassword />} />
         <Route

@@ -9,7 +9,7 @@ import { EntryTable } from "../shared/EntryTable";
 import { Notice } from "../shared/Notice";
 import { hasRole, usePerson } from "../shared/session";
 import { Status } from "../shared/Status";
-import type { Entry, OpenRequest, WorkItem } from "../shared/types";
+import type { Entry, WorkItem } from "../shared/types";
 import { badgeOf, sendBy } from "../worklist/nextStep";
 import { Checklist } from "./Checklist";
 import { DecisionTab } from "./DecisionTab";
@@ -44,14 +44,8 @@ function OneRequest({ id }: { id: string }) {
   if (!data) return null;
   return (
     <div className="request">
-      <PatientBar data={data} tab={tab} onTab={setTab} />
-      <div className="views" role="group" aria-label="Request">
-        {TABS.map(([name, text]) => (
-          <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
-            {text}
-          </button>
-        ))}
-      </div>
+      <PatientBar request={data.request} />
+      <Tabs request={data.request} tab={tab} onTab={setTab} />
       {tab === "checklist" && <Checklist key={id} data={data} send={send} />}
       {tab === "package" && <PackageTab data={data} send={send} onTab={setTab} />}
       {tab === "decision" && <DecisionTab key={id} data={data} send={send} onTab={setTab} />}
@@ -60,18 +54,14 @@ function OneRequest({ id }: { id: string }) {
   );
 }
 
-function PatientBar({
-  data,
-  tab,
-  onTab,
-}: {
-  data: OpenRequest;
+interface TabsProps {
+  request: WorkItem;
   tab: Tab;
   onTab: (tab: Tab) => void;
-}) {
-  const { request } = data;
+}
+
+function Tabs({ request, tab, onTab }: TabsProps) {
   const person = usePerson();
-  const { today } = person;
   const next: Partial<Record<WorkItem["status"], [Tab, string]>> = {
     ready: ["package", "Build and send"],
     sent: ["decision", "Record the answer"],
@@ -79,6 +69,26 @@ function PatientBar({
     rejected: ["decision", "See the reason"],
   };
   const step = hasRole(person, "specialist") ? next[request.status] : undefined;
+  return (
+    <div className="views-bar">
+      <div className="views" role="group" aria-label="Request">
+        {TABS.map(([name, text]) => (
+          <button key={name} aria-pressed={tab === name} onClick={() => onTab(name)}>
+            {text}
+          </button>
+        ))}
+      </div>
+      {step && step[0] !== tab && (
+        <button className="btn main" onClick={() => onTab(step[0])}>
+          {step[1]}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function PatientBar({ request }: { request: WorkItem }) {
+  const { today } = usePerson();
   const [text, tone, icon] = badgeOf(request);
   const age = Math.floor(daysBetween(request.born, today) / 365.2425);
   const send = sendBy(request);
@@ -110,11 +120,6 @@ function PatientBar({
         ))}
       </dl>
       <Status text={text} tone={tone} icon={icon} />
-      {step && step[0] !== tab && (
-        <button className="btn main" onClick={() => onTab(step[0])}>
-          {step[1]}
-        </button>
-      )}
     </div>
   );
 }

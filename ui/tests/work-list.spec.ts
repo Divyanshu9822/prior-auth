@@ -53,6 +53,36 @@ for (const width of [390, 768, 1280]) {
   });
 }
 
+test("only the parts inside the page scroll", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 760 });
+  await signIn(page, "Marcus Demo");
+  const spill = () =>
+    page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+  for (const link of ["Overview", "Work list", "Activity log", "Checklists"]) {
+    await page.getByRole("link", { name: link, exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    expect(await spill(), link).toBeLessThanOrEqual(0);
+  }
+  await page.getByRole("link", { name: "Work list" }).click();
+  await page.getByRole("button", { name: /^All/ }).click();
+  await page.getByRole("link", { name: "Karen Testcase" }).click();
+  for (const tab of ["Checklist", "Package", "Decision", "History"]) {
+    await page.getByRole("button", { name: tab, exact: true }).click();
+    expect(await spill(), tab).toBeLessThanOrEqual(0);
+  }
+});
+
+test("the demo notice moves and can be paused", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const track = page.locator(".demo-strip .track");
+  const state = () => track.evaluate((element) => getComputedStyle(element).animationPlayState);
+  expect(await state()).toBe("running");
+  await page.getByRole("button", { name: "Pause the notice" }).click();
+  await page.mouse.move(0, 400);
+  expect(await state()).toBe("paused");
+});
+
 test("opening a patient cancels a search that has not started yet", async ({ page }) => {
   await signIn(page, "Priya Demo");
   await page.getByLabel("Find a patient").fill("Rob");
