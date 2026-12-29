@@ -29,8 +29,8 @@ with open_request as (
     from doctor_question_item i
     join doctor_question n on n.id = i.question_id
     join clinic c on c.id = r.clinic_id
-    where i.request_id = r.id and i.outcome = 'waiting'
-  ) q on r.status = 'waiting_for_doctor'
+    where r.status = 'waiting_for_doctor' and i.request_id = r.id and i.outcome = 'waiting'
+  ) q on true
   where r.status <> 'closed'
     and (%(owner)s::uuid is null or r.assigned_to = %(owner)s)
     and (%(name)s::text is null or p.name ilike %(name)s or p.mrn like %(name)s or p.born = %(born)s)
