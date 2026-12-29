@@ -1,0 +1,132 @@
+"""The database must refuse these even when the application forgets to check."""
+
+import pytest
+
+from tests.database.caller import Caller
+
+ACCEPT = "update proof set state = 'accepted', decided_at = now(), decided_by = '{%s}' where id = '{proof}'"
+ADD_PROOF = """insert into proof (request_id, item_id, patient_id, clinic_id, document_id, page_number, quote, found_by, state, decided_by, decided_at)
+  values ('{mary_request}', '{pain}', '{mary}', '{clinic}', '{%s}', 1, 'text', 'person', 'accepted', '{priya}', now())"""
+DECIDE = """insert into decision (request_id, clinic_id, outcome, tracking_number, decided_on, recorded_by)
+  values ('{william_request}', '{clinic}', 'approved', 'T', current_date, '{%s}')"""
+
+REFUSED = {
+    "nobody": [
+        "select from request",
+        "select from patient",
+        "select from document_page",
+        "select from audit_event",
+    ],
+    "priya": [
+        "select from request where clinic_id = '{other_clinic}'",
+        "select from patient where id = '{otto}'",
+        "delete from patient",
+        "delete from request",
+        ACCEPT % "marcus",
+        "update proof set quote = 'better' where id = '{proof}'",
+        ADD_PROOF % "john_note",
+        ADD_PROOF % "unchecked",
+        DECIDE % "dana",
+        "update request set patient_id = '{john}' where id = '{mary_request}'",
+        "update request set assigned_to = '{olive}' where id = '{mary_request}'",
+        "update item_result set settled_by = '{dana}', settled_at = now() where request_id = '{mary_request}'",
+    ],
+    "marcus": [
+        "select from request where clinic_id = '{other_clinic}'",
+        "update request set status = 'ready' where id = '{mary_request}'",
+        "update request set planned_on = current_date where id = '{mary_request}'",
+        ACCEPT % "marcus",
+        DECIDE % "marcus",
+        "insert into patient (clinic_id, ehr_id, mrn, name, born) values ('{clinic}', 'n', 'n', 'n', '1950-01-01')",
+    ],
+    "alex": [
+        "select from patient",
+        "select from request",
+        "select from document",
+        "select from document_page",
+        "select from stored_file",
+        "select from item_result",
+        "select from proof",
+        "select from doctor_question",
+        "select from decision",
+    ],
+    "worker": [
+        "select from patient where clinic_id = '{other_clinic}'",
+        "update proof set state = 'accepted' where id = '{proof}'",
+        DECIDE % "priya",
+        "update request set status = 'approved' where id = '{mary_request}'",
+        "delete from patient",
+        "select from app_user",
+    ],
+    "reader": ["select from patient", "select from request", "select from proof"],
+}
+
+ALLOWED = {
+    "priya": [
+        "select from request",
+        "select from patient",
+        ACCEPT % "priya",
+        ADD_PROOF % "mary_note",
+        DECIDE % "priya",
+        "update request set status = 'ready' where id = '{mary_request}'",
+        "update item_result set settled_by = '{priya}', settled_at = now() where request_id = '{mary_request}'",
+    ],
+    "marcus": [
+        "select from request",
+        "update request set assigned_to = '{dana}', version = version + 1 where id = '{mary_request}'",
+    ],
+    "worker": [
+        "select from patient",
+        "update request set status = 'needs_review' where id = '{mary_request}'",
+    ],
+    "reader": ["select from document", "select from document_page"],
+}
+
+
+def cases(table: dict[str, list[str]]) -> list[tuple[str, str]]:
+    return [(who, command) for who, commands in table.items() for command in commands]
+
+
+@pytest.mark.parametrize(("who", "command"), cases(REFUSED))
+def test_refused(caller: Caller, who: str, command: str) -> None:
+    caller.become(who)
+    assert caller.is_refused(command)
+
+
+@pytest.mark.parametrize(("who", "command"), cases(ALLOWED))
+def test_allowed(caller: Caller, who: str, command: str) -> None:
+    caller.become(who)
+    assert caller.run(command) > 0
+
+
+def test_worker_without_a_clinic_sees_nothing(caller: Caller) -> None:
+    caller.become("worker")
+    caller.conn.execute("select set_config('app.clinic_id', '', true)")
+    assert caller.is_refused("select from patient", history=False)
+
+
+def test_package_cannot_hold_another_patients_file(caller: Caller) -> None:
+    command = """insert into package (request_id, patient_id, clinic_id, number, file_id, built_by)
+      values ('{mary_request}', '{mary}', '{clinic}', 1, '{%s}', '{priya}')"""
+    caller.conn.execute("reset role")
+    assert caller.is_refused(command % "john_package", history=False)
+    assert not caller.is_refused(command % "mary_package", history=False)
+
+
+def test_approval_lasts_120_days_counting_the_first(caller: Caller) -> None:
+    rows = caller.conn.execute(
+        "select last_valid_day - decided_on + 1 as days from decision where outcome = 'approved'"
+    ).fetchall()
+    assert {row["days"] for row in rows} == {120}
+
+
+def test_working_days_skip_weekends_and_holidays(caller: Caller) -> None:
+    caller.conn.execute(
+        "insert into closed_day values (%(c)s, '2026-12-25', 'Christmas Day') on conflict do nothing",
+        {"c": caller.ids["clinic"]},
+    )
+    row = caller.conn.execute(
+        "select working_days('2026-12-23', '2026-12-29', %s) as n", [caller.ids["clinic"]]
+    ).fetchone()
+    assert row
+    assert row["n"] == 3

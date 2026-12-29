@@ -1,0 +1,15 @@
+# A throwaway database for the server tests, kept in memory.
+name: prior-auth-test
+
+services:
+  db:
+    image: postgres:18-trixie
+    command: -c fsync=off -c max_connections=200
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports: ["127.0.0.1:55432:5432"]
+    tmpfs: /var/lib/postgresql
+    healthcheck:
+      test: pg_isready -U postgres
+      interval: 1s
+      retries: 30
