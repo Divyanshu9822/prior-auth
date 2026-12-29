@@ -1,0 +1,54 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "prior-auth"
+version = "0.1.0"
+description = "Finds the proof Medicare asks for before a prior authorization request is sent"
+license = "Apache-2.0"
+classifiers = ["Private :: Do Not Upload"]
+requires-python = ">=3.13"
+dependencies = [
+  "alembic>=1.20",
+  "argon2-cffi>=25.1",
+  "cryptography>=51",
+  "fastapi>=0.170",
+  "psycopg[binary,pool]>=3.3",
+  "pydantic-settings>=2.16",
+  "sqlalchemy>=2.1",
+  "tzdata>=2026.1",
+  "uvicorn>=0.58",
+]
+
+[project.scripts]
+prior-auth = "prior_auth.cli:main"
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.4",
+    "mypy>=2.5",
+    "pytest>=9.2",
+    "pytest-xdist>=3.9.0",
+    "ruff>=0.17",
+]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+extend-exclude = ["migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "S", "PT"]
+ignore = ["E501"] # the formatter keeps code short, SQL reads better unbroken
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+
+[tool.mypy]
+strict = true
+packages = ["prior_auth"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-n 4"
