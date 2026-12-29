@@ -32,5 +32,6 @@ def send_password_link(
             if settings.mail_tls:
                 server.starttls()
             server.send_message(message)
-    except (OSError, smtplib.SMTPException):
-        log.exception("Password link could not be sent")
+    except (OSError, smtplib.SMTPException) as error:
+        # The full error can quote the person's email address.
+        log.error("Password link could not be sent: %s", type(error).__name__)
