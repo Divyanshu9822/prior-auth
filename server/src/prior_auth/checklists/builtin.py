@@ -1,0 +1,62 @@
+"""Checklists that come with the app, written in our own words from Medicare's public policy."""
+
+import hashlib
+import json
+from datetime import date
+from pathlib import Path
+from typing import Any
+from uuid import UUID, uuid4
+
+from psycopg import Connection
+from psycopg.rows import DictRow
+from psycopg.types.json import Jsonb
+
+BOTOX = Path(__file__).parent / "botox_chronic_migraine.json"
+POLICY_TEXT = "Medicare's own text is not copied here. Read it at the address above."
+
+
+def add_botox(conn: Connection[DictRow], *, written_by: UUID, approved_by: UUID) -> UUID:
+    """Adds the first approved version and returns its id."""
+    source: dict[str, Any] = json.loads(BOTOX.read_text())
+    policy = source["policy"]
+    policy_id, policy_version, checklist, version = (uuid4() for _ in range(4))
+    conn.execute(
+        "insert into policy (id, code, title, region) values (%s, %s, %s, %s)",
+        [policy_id, policy["code"], policy["title"], source["region"]],
+    )
+    conn.execute(
+        """insert into policy_version
+             (id, policy_id, label, effective_from, content, content_sha256, source_url)
+           values (%s, %s, %s, %s, %s, %s, %s)""",
+        [
+            policy_version, policy_id, policy["label"], policy["effective_from"], POLICY_TEXT,
+            hashlib.sha256(POLICY_TEXT.encode()).digest(), policy["source_url"],
+        ],
+    )  # fmt: skip
+    conn.execute(
+        "insert into checklist (id, treatment, region) values (%s, %s, %s)",
+        [checklist, source["treatment"], source["region"]],
+    )
+    conn.execute(
+        "insert into checklist_version (id, checklist_id, number, created_by) values (%s, %s, 1, %s)",
+        [version, checklist, written_by],
+    )
+    conn.cursor().executemany(
+        """insert into checklist_item (version_id, item_key, position, wording, applies_to, rule,
+             policy_version_id, policy_quote, edited_by) values (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+        [
+            (
+                version, item["key"], number, item["wording"], item["applies_to"],
+                Jsonb({"source": item["source"]}), policy_version, item["wording"], written_by,
+            )
+            for number, item in enumerate(source["items"], 1)
+        ],
+    )  # fmt: skip
+    conn.execute("update checklist_version set state = 'in_review' where id = %s", [version])
+    conn.execute(
+        """update checklist_version
+           set state = 'approved', approved_by = %s, approved_at = now(), effective_from = %s
+           where id = %s""",
+        [approved_by, date.fromisoformat(policy["effective_from"]), version],
+    )
+    return version

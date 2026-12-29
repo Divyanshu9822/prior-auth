@@ -1,0 +1,145 @@
+{
+  "treatment": "botox_chronic_migraine",
+  "region": "J15",
+  "policy": {
+    "code": "L39857",
+    "title": "Botulinum Toxin Injections",
+    "label": "7",
+    "effective_from": "2026-02-22",
+    "source_url": "https://www.cms.gov/medicare-coverage-database/view/lcd.aspx?lcdid=39857&ver=7"
+  },
+  "items": [
+    {
+      "key": "signs",
+      "applies_to": "first",
+      "wording": "Chronic migraine, diagnosed from its usual signs: how the pain feels, how strong it is, and nausea or sensitivity to light and sound",
+      "source": "policy"
+    },
+    {
+      "key": "three_months",
+      "applies_to": "first",
+      "wording": "Headaches for at least 3 months",
+      "source": "policy"
+    },
+    {
+      "key": "headache_days",
+      "applies_to": "first",
+      "wording": "At least 15 headache days a month",
+      "source": "policy"
+    },
+    {
+      "key": "migraine_days",
+      "applies_to": "first",
+      "wording": "At least 8 migraine days a month",
+      "source": "policy"
+    },
+    {
+      "key": "migraine_hours",
+      "applies_to": "first",
+      "wording": "Migraines that last 4 hours or more on a migraine day",
+      "source": "policy"
+    },
+    {
+      "key": "pain",
+      "applies_to": "first",
+      "wording": "Pain that is moderate to severe",
+      "source": "policy"
+    },
+    {
+      "key": "daily_life_score",
+      "applies_to": "first",
+      "wording": "A large effect on daily life, measured with a scale that will be used again each time",
+      "source": "policy"
+    },
+    {
+      "key": "two_medicines",
+      "applies_to": "first",
+      "wording": "Two medicines from two different classes, 2 months each at the usual effective dose, without enough benefit, or not suitable",
+      "source": "policy"
+    },
+    {
+      "key": "cgrp",
+      "applies_to": "both",
+      "wording": "If a CGRP medicine will continue alongside: it helped, but chronic migraine remains",
+      "source": "policy"
+    },
+    {
+      "key": "therapy",
+      "applies_to": "first",
+      "wording": "Behavioral therapy was considered, such as CBT, biofeedback or relaxation",
+      "source": "guide"
+    },
+    {
+      "key": "other_treatments",
+      "applies_to": "both",
+      "wording": "Any other treatments that will be used with it",
+      "source": "guide"
+    },
+    {
+      "key": "product",
+      "applies_to": "both",
+      "wording": "The product is approved for chronic migraine, which means onabotulinumtoxinA",
+      "source": "policy"
+    },
+    {
+      "key": "dose",
+      "applies_to": "first",
+      "wording": "155 units in total, 5 per site, with the sites listed",
+      "source": "policy"
+    },
+    {
+      "key": "weeks_between",
+      "applies_to": "both",
+      "wording": "At least 12 weeks between treatments",
+      "source": "policy"
+    },
+    {
+      "key": "nothing_against",
+      "applies_to": "both",
+      "wording": "No unsafe condition, allergy to the product, severe clotting disorder or infection at the site",
+      "source": "policy"
+    },
+    {
+      "key": "migraine_days_down",
+      "applies_to": "repeat",
+      "wording": "Migraine days a month are down by at least half",
+      "source": "policy"
+    },
+    {
+      "key": "migraine_episodes_down",
+      "applies_to": "repeat",
+      "wording": "Migraine episodes a month are down by at least half",
+      "source": "policy"
+    },
+    {
+      "key": "daily_life_better",
+      "applies_to": "repeat",
+      "wording": "A clear improvement in daily life on the same scale as before",
+      "source": "policy"
+    },
+    {
+      "key": "therapy_assessed",
+      "applies_to": "repeat",
+      "wording": "Behavioral therapy was assessed, and used where it fits",
+      "source": "policy"
+    },
+    {
+      "key": "better_with_cgrp",
+      "applies_to": "repeat",
+      "wording": "If used with a CGRP medicine: better than either one alone",
+      "source": "policy"
+    },
+    {
+      "key": "repeat_dose",
+      "applies_to": "repeat",
+      "wording": "155 to 195 units",
+      "source": "policy"
+    },
+    {
+      "key": "numbers_recorded",
+      "applies_to": "repeat",
+      "wording": "Headache days, migraine days and length recorded at the start and after each round",
+      "source": "guide"
+    }
+  ]
+}
