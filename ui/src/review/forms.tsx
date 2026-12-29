@@ -21,6 +21,22 @@ interface FormProps {
 const read = (event: FormEvent, name: string) =>
   String(new FormData(event.currentTarget as HTMLFormElement).get(name) ?? "").trim();
 
+/** Some browsers never answer when copying is blocked, so this gives up after a second. */
+function copy(text: string): Promise<boolean> {
+  const late = new Promise<boolean>((done) => setTimeout(() => done(false), 1000));
+  try {
+    return Promise.race([
+      navigator.clipboard.writeText(text).then(
+        () => true,
+        () => false,
+      ),
+      late,
+    ]);
+  } catch {
+    return Promise.resolve(false);
+  }
+}
+
 function Box({
   title,
   button,
@@ -62,12 +78,7 @@ export function AskForm({ item, data, send, onFinished, onCancel }: FormProps) {
 
   async function save(event: FormEvent) {
     const wording = read(event, "wording");
-    let copied = true;
-    try {
-      await navigator.clipboard.writeText(wording);
-    } catch {
-      copied = false;
-    }
+    const copied = await copy(wording);
     const answer = await send("/questions", { wording, items: asked.map((one) => one.id) });
     say(
       copied
