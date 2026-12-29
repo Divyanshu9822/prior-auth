@@ -20,7 +20,7 @@ export function App() {
   const { session, person, locked } = useSession();
   return (
     <>
-      {session.mode === "demo" && <DemoNotice />}
+      {session.mode === "demo" && person && <DemoNotice />}
       <Routes>
         <Route path="/set-password" element={<ChoosePassword />} />
         <Route
@@ -36,7 +36,9 @@ function Outside() {
   return (
     <Routes>
       <Route path="/forgot-password" element={<ForgotPassword />} />
-      <Route path="*" element={<SignIn />} />
+      <Route path="/sign-in" element={<SignIn />} />
+      {/* The address of a patient's request does not stay behind for the next person. */}
+      <Route path="*" element={<Navigate to="/sign-in" replace />} />
     </Routes>
   );
 }
