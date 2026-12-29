@@ -1,0 +1,72 @@
+import type { Area, Entry, Role } from "./types";
+
+export const ROLES: Record<Role, string> = {
+  specialist: "Authorization Specialist",
+  manager: "Authorization Manager",
+  administrator: "System Administrator",
+};
+
+export const ROLE_ORDER: Role[] = ["specialist", "manager", "administrator"];
+
+export const AREAS: Record<Area, string> = {
+  request: "Request work",
+  access: "Viewing and copies",
+  checklist: "Checklists",
+  account: "Accounts",
+};
+
+const roleName = (role: string | undefined) => ROLES[role as Role] ?? "a";
+const to = (name: string | null) => (name ? `: ${name}` : "");
+
+type Words = (detail: string | undefined, target: string | null) => string;
+
+const ACTIONS: Record<string, Words> = {
+  sign_in: () => "Signed in",
+  sign_out: (why) =>
+    why === "idle"
+      ? "Signed out after 15 minutes without activity"
+      : why === "lock"
+        ? "Locked the screen"
+        : "Signed out",
+  password_link_asked: (_, who) => `Asked for a password link${to(who)}`,
+  password_link_sent: (_, who) => `Sent a password link${to(who)}`,
+  password_set: () => "Chose a new password",
+  confirm_password: () => "Confirmed their password",
+  clinic_set_up: (_, who) => `Set up the clinic${to(who)}`,
+  person_added: (_, who) => `Added a person${to(who)}`,
+  role_given: (role, who) => `Gave the ${roleName(role)} role${to(who)}`,
+  role_removed: (role, who) => `Removed the ${roleName(role)} role${to(who)}`,
+  account_on: (_, who) => `Turned on the account${to(who)}`,
+  account_off: (_, who) => `Turned off the account${to(who)}`,
+  refused_by_role: () => "Tried something their role does not allow",
+  activity_viewed: () => "Viewed the activity log",
+  activity_exported: () => "Exported the activity log",
+  work_list_viewed: () => "Viewed the work list",
+  patients_searched: () => "Searched for a patient",
+  record_read: () => "Read the record from the EHR",
+  checklist_filled: () => "Searched the record and filled the checklist",
+  question_copied: () => "Copied a question for the doctor",
+  assigned: (_, who) => `Assigned the request${to(who)}`,
+  sent: (how) => `Marked as sent by ${how}`,
+  decided: (outcome) => `Recorded the decision: ${outcome?.replaceAll("_", " ")}`,
+};
+
+const FAILED: Record<string, string> = {
+  sign_in: "Sign-in failed",
+  confirm_password: "Wrong password for a change",
+};
+
+export function describe(entry: Entry): string {
+  const [name = "", detail] = entry.action.split(":");
+  if (entry.result !== "ok" && FAILED[name]) {
+    const paused = entry.result === "refused" ? ", account paused" : "";
+    return `${FAILED[name]}${paused}${to(entry.target)}`;
+  }
+  return ACTIONS[name]?.(detail, entry.target) ?? name.replaceAll("_", " ");
+}
+
+export function actorOf(entry: Entry): string {
+  if (entry.actor) return entry.actor;
+  const outside = entry.action === "sign_in" || entry.action === "password_link_asked";
+  return outside ? "Not signed in" : "System";
+}

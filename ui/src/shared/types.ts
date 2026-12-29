@@ -1,0 +1,89 @@
+export type Role = "specialist" | "manager" | "administrator";
+
+export interface Person {
+  id: string;
+  name: string;
+  email: string;
+  clinic: string;
+  roles: Role[];
+  today: string;
+}
+
+export interface DemoAccounts {
+  password: string;
+  people: { name: string; email: string; roles: Role[] }[];
+}
+
+export interface Session {
+  mode: "demo" | "real";
+  person: Person | null;
+  demo?: DemoAccounts;
+}
+
+export interface Colleague {
+  id: string;
+  name: string;
+  roles: Role[];
+  /** Only administrators receive these two. */
+  email?: string;
+  active?: boolean;
+}
+
+export type View = "todo" | "waiting" | "approved" | "all";
+
+export type Status =
+  | "new"
+  | "searching"
+  | "needs_review"
+  | "waiting_for_doctor"
+  | "ready"
+  | "sent"
+  | "approved"
+  | "partly_approved"
+  | "not_approved"
+  | "rejected";
+
+export interface WorkItem {
+  id: string;
+  name: string;
+  born: string;
+  mrn: string;
+  status: Status;
+  round: "first" | "repeat";
+  is_retry: boolean;
+  planned_on: string | null;
+  sent_on: string | null;
+  last_valid_day: string | null;
+  ends_too_early: boolean;
+  waited: number | null;
+  remind: boolean;
+  owner: string | null;
+  assigned_to: string | null;
+  version: number;
+  missing: number;
+  unclear: number;
+  not_met: number;
+  to_confirm: number;
+  with_doctor: number;
+}
+
+export interface WorkPage {
+  requests: WorkItem[];
+  counts: Record<Exclude<View, "all">, number>;
+  next: { due: string; id: string } | null;
+}
+
+export type Area = "request" | "access" | "checklist" | "account";
+
+export interface Entry {
+  id: number;
+  at: string;
+  area: Area;
+  action: string;
+  result: "ok" | "refused" | "failed";
+  actor_kind: "user" | "job" | "system";
+  actor: string | null;
+  target: string | null;
+  patient: string | null;
+  mrn: string | null;
+}
