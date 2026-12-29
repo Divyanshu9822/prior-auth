@@ -1,0 +1,77 @@
+"""The web API."""
+
+import logging
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+
+from fastapi import APIRouter, FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from prior_auth.access import people, sign_in_routes
+from prior_auth.api.context import Services
+from prior_auth.audit import routes as activity
+from prior_auth.config import Settings
+from prior_auth.db import nobody, open_pool
+from prior_auth.migrate import WrongMode
+from prior_auth.requests import routes as requests
+
+log = logging.getLogger(__name__)
+
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    chosen = settings or Settings()  # type: ignore[call-arg]
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        pool = open_pool(chosen.api_database)
+        with nobody(pool) as conn:
+            row = conn.execute("select mode from instance").fetchone()
+        if not row or row["mode"] != chosen.mode:
+            pool.close()
+            raise WrongMode("The settings and the database disagree about demo or real.")
+        app.state.services = Services(chosen, pool)
+        yield
+        pool.close()
+
+    app = FastAPI(
+        title="Prior Authorization", lifespan=lifespan, docs_url=None, redoc_url=None,
+        openapi_url="/api/openapi.json" if chosen.mode == "demo" else None,
+    )  # fmt: skip
+
+    @app.middleware("http")
+    async def guard(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        # Another site cannot send this header, so it cannot act for someone who is signed in.
+        if request.method not in SAFE_METHODS and request.headers.get("x-prior-auth") != "1":
+            return JSONResponse({"detail": "This request did not come from the app."}, 403)
+        try:
+            response = await call_next(request)
+        except Exception as error:
+            # Database errors can quote a patient's row, so only the kind of error is logged.
+            log.error("%s on %s %s", type(error).__name__, request.method, request.url.path)
+            response = JSONResponse({"detail": "Something went wrong. Nothing was saved."}, 500)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def not_valid(request: Request, error: RequestValidationError) -> JSONResponse:
+        # The default answer repeats what was typed, which could be a password or a patient's name.
+        fields = sorted({str(e["loc"][-1]) for e in error.errors()})
+        return JSONResponse({"detail": f"Check these fields: {', '.join(fields)}."}, 422)
+
+    api = APIRouter(prefix="/api")
+    for module in (sign_in_routes, people, requests, activity):
+        api.include_router(module.router)
+
+    @api.get("/health")
+    def health() -> dict[str, str]:
+        with nobody(app.state.services.pool) as conn:
+            conn.execute("select 1")
+        return {"status": "ok"}
+
+    app.include_router(api)
+    return app
