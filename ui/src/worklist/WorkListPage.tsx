@@ -1,4 +1,5 @@
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 
@@ -7,6 +8,7 @@ import { Notice } from "../shared/Notice";
 import { hasRole, usePerson } from "../shared/session";
 import type { View, WorkPage } from "../shared/types";
 import { useSearch } from "./search";
+import { StartRequest } from "./StartRequest";
 import { WorkTable } from "./WorkTable";
 
 const VIEWS: [View, string][] = [
@@ -19,6 +21,7 @@ const VIEWS: [View, string][] = [
 export function WorkListPage() {
   const person = usePerson();
   const { text, setText } = useSearch();
+  const [starting, setStarting] = useState(false);
   const canOwn = hasRole(person, "specialist");
   const [params, setParams] = useSearchParams();
   const view = VIEWS.find(([id]) => id === params.get("view"))?.[0] ?? "todo";
@@ -43,6 +46,13 @@ export function WorkListPage() {
     <div className="page-body">
       <div className="page-head">
         <h1>{text ? "Search results" : "Work list"}</h1>
+        {canOwn && (
+          <button className="btn main" onClick={() => setStarting(true)}>
+            <Plus className="icon" aria-hidden />
+            New request
+          </button>
+        )}
+        {starting && <StartRequest onClose={() => setStarting(false)} />}
       </div>
       {text ? (
         <div className="filters">

@@ -9,7 +9,7 @@ import { Notice } from "../shared/Notice";
 import { hasRole, usePerson } from "../shared/session";
 import { useToast } from "../shared/Toast";
 import type { Checklist, ChecklistVersion } from "../shared/types";
-import { FormDialog } from "./FormDialog";
+import { FormDialog } from "../shared/FormDialog";
 import { PolicyFields, policyIn } from "./PolicyFields";
 import { RuleTable } from "./RuleTable";
 import { VersionActions } from "./VersionActions";

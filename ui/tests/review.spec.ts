@@ -38,7 +38,7 @@ test("a missing fact becomes a question, then a page answers it", async ({ page 
   await expect(page.getByLabel("Question", { exact: true })).toHaveValue(/Migraine days a month/);
   await expectAccessible(page);
   await page.getByRole("button", { name: "Copy question" }).click();
-  await expect(page.getByRole("status")).toContainText("Question");
+  await expect(page.locator(".toast")).toContainText("Question");
   await page.getByRole("button", { name: /^Migraine days a month/ }).click();
   await expect(page.getByText(/^Asked on/)).toBeVisible();
   await page.getByRole("button", { name: "Add proof from a page" }).click();
@@ -87,4 +87,36 @@ test("the request fits a small screen", async ({ page }) => {
     return main ? main.scrollWidth - main.clientWidth : -1;
   });
   expect(wide).toBe(0);
+});
+
+test("an added file is checked before it can be used", async ({ page }) => {
+  await open(page, "Dana Demo", "Thea Sandbox");
+  await page.getByRole("button", { name: "Add a file" }).click();
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "Add file" }).click();
+  await expect(page.getByText("Placeholder Family Clinic")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Picture" }).click();
+  const picture = page.getByRole("img", { name: /Faxed clinic note/ });
+  await expect
+    .poll(() => picture.evaluate((i: HTMLImageElement) => i.naturalWidth))
+    .toBeGreaterThan(500);
+  await page.getByRole("button", { name: "Add a file" }).click();
+  await page.getByLabel("Sample file").selectOption("other_patient");
+  await page.getByRole("button", { name: "Add file" }).click();
+  await expect(page.getByText("This page may belong to someone else")).toBeVisible({
+    timeout: 15_000,
+  });
+});
+
+test("a request can be started by hand", async ({ page }) => {
+  await signIn(page, "Dana Demo");
+  await page.getByRole("button", { name: "New request" }).click();
+  await page.getByLabel("Patient's full name").fill("Nora Invented");
+  await page.getByLabel("Birth date").fill("1950-04-01");
+  await page.getByLabel("Record number (MRN)").fill("NEW-1");
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "Start request" }).click();
+  await expect(page.getByRole("heading", { name: "Nora Invented" })).toBeVisible();
+  await expect(page.getByText("0 of 15 confirmed")).toBeVisible();
+  await expect(page.getByText("No pages in the record yet.")).toBeVisible();
 });

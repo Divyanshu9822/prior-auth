@@ -20,19 +20,29 @@ interface Props {
   onOpen: (document: string, page: number) => void;
   onChoose: (words: string) => void;
   onUse: () => void;
+  onAdd: (() => void) | null;
 }
 
 export function PageViewer(props: Props) {
-  const { documents, open, chosen, canUse, onOpen, onUse } = props;
+  const { documents, open, chosen, canUse, onOpen, onUse, onAdd } = props;
   const doc = documents.find((one) => one.id === open?.document_id);
   if (!open || !doc)
     return (
       <section className="viewer" aria-label="Source page">
-        <p className="soft page-body">No pages in the record yet.</p>
+        <div className="page-body stack">
+          <p className="soft">No pages in the record yet.</p>
+          {onAdd && (
+            <div>
+              <button className="btn" onClick={onAdd}>
+                Add a file
+              </button>
+            </div>
+          )}
+        </div>
       </section>
     );
   const pages = documents.flatMap((one) =>
-    Array.from({ length: one.pages }, (_, n) => ({ one, page: n + 1 })),
+    Array.from({ length: Math.max(one.pages, 1) }, (_, n) => ({ one, page: n + 1 })),
   );
 
   return (
@@ -57,6 +67,11 @@ export function PageViewer(props: Props) {
             </option>
           ))}
         </select>
+        {onAdd && (
+          <button className="btn" onClick={onAdd}>
+            Add a file
+          </button>
+        )}
         {canUse && doc.usable === "yes" && (
           <button className="btn" disabled={!chosen} onClick={onUse}>
             Use selected words
@@ -66,6 +81,15 @@ export function PageViewer(props: Props) {
       <div className="desk" tabIndex={0} role="group" aria-label="Page text">
         {doc.usable === "wrong_patient" ? (
           <Covered key={doc.id} {...props} doc={doc} page={open.page} />
+        ) : doc.usable === "checking" ? (
+          <Notice tone="info">
+            Checking that this file is about {props.request.name}. This takes a few seconds.
+          </Notice>
+        ) : doc.usable === "unreadable" ? (
+          <Notice tone="bad">
+            The words in this file could not be read, so it cannot be used as proof. A scan or a
+            photo needs a version with real text for now.
+          </Notice>
         ) : (
           <Sheet {...props} doc={doc} page={open.page} />
         )}
@@ -112,10 +136,14 @@ function Sheet({
   onChoose,
 }: Props & { doc: Doc; page: number }) {
   const { session } = useSession();
+  const [picture, setPicture] = useState(false);
   const { data, error } = useQuery({
     queryKey: ["page", doc.id, page],
     queryFn: () =>
-      api<{ body: string }>("GET", `/requests/${requestId}/documents/${doc.id}/pages/${page}`),
+      api<{ body: string; has_picture: boolean }>(
+        "GET",
+        `/requests/${requestId}/documents/${doc.id}/pages/${page}`,
+      ),
     staleTime: Infinity,
   });
   if (error) return <Notice tone="bad">{messageOf(error)}</Notice>;
@@ -138,7 +166,23 @@ function Sheet({
         {doc.title}
         {doc.written_on && `, ${showDay(doc.written_on)}`}
       </h2>
-      <p className="text" onMouseUp={choose} onKeyUp={choose}>
+      {data.has_picture && (
+        <div className="views" role="group" aria-label="Show the page as">
+          <button aria-pressed={!picture} onClick={() => setPicture(false)}>
+            Text
+          </button>
+          <button aria-pressed={picture} onClick={() => setPicture(true)}>
+            Picture
+          </button>
+        </div>
+      )}
+      {picture && (
+        <img
+          src={`/api/requests/${requestId}/documents/${doc.id}/pages/${page}/picture`}
+          alt={`${doc.title}, page ${page}. The text view has the same words.`}
+        />
+      )}
+      <p className="text" hidden={picture} onMouseUp={choose} onKeyUp={choose}>
         {at < 0 ? (
           data.body
         ) : (

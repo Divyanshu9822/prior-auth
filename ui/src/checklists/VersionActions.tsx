@@ -6,7 +6,7 @@ import { Notice } from "../shared/Notice";
 import { hasRole, usePerson } from "../shared/session";
 import type { ChecklistVersion } from "../shared/types";
 import { useSubmit } from "../shared/useSubmit";
-import { FormDialog } from "./FormDialog";
+import { FormDialog } from "../shared/FormDialog";
 import { LimitFields, limitsIn } from "./LimitFields";
 
 interface Props {

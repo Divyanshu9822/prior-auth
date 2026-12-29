@@ -10,7 +10,7 @@ import { Notice } from "../shared/Notice";
 import { hasRole, usePerson } from "../shared/session";
 import { Status } from "../shared/Status";
 import type { ChecklistSummary } from "../shared/types";
-import { FormDialog } from "./FormDialog";
+import { FormDialog } from "../shared/FormDialog";
 import { Library } from "./Library";
 import { LimitFields, limitsIn } from "./LimitFields";
 import { PolicyFields, policyIn } from "./PolicyFields";

@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     database_name: str = "prior_auth"
     owner_keys: Path = Path("/keys/owner")
     app_keys: Path = Path("/keys/app")
+    api_keys: Path = Path("/keys/api")
+    reader_keys: Path = Path("/keys/reader")
     mail_keys: Path = Path("/keys/mail")
     library_dir: Path = Path("/library")
     files_dir: Path = Path("/data/files")
@@ -35,7 +37,11 @@ class Settings(BaseSettings):
 
     @property
     def api_database(self) -> str:
-        return self._url("app_api", read_secret(self.app_keys / "api_password"))
+        return self._url("app_api", read_secret(self.api_keys / "password"))
+
+    @property
+    def reader_database(self) -> str:
+        return self._url("app_reader", read_secret(self.reader_keys / "password"))
 
     @property
     def owner_database(self) -> str:

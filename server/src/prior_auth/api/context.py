@@ -14,6 +14,7 @@ from prior_auth.access.passwords import token_hash
 from prior_auth.audit.chain import Area, Entry, Result, record
 from prior_auth.config import Settings
 from prior_auth.db import Conn, Pool, acting_as, become, nobody
+from prior_auth.documents.files import FileStore
 
 SESSION_COOKIE = "prior_auth_session"
 
@@ -22,6 +23,7 @@ SESSION_COOKIE = "prior_auth_session"
 class Services:
     settings: Settings
     pool: Pool
+    files: FileStore
 
 
 @dataclass(frozen=True, slots=True)

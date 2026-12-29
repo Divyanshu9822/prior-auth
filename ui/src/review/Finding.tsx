@@ -8,6 +8,7 @@ import type { Item, OpenRequest, Proof } from "../shared/types";
 import { useSubmit } from "../shared/useSubmit";
 import type { Form, Place } from "./Checklist";
 import { AskForm, NotNeededForm, ProofForm, WrongForm } from "./forms";
+import { FileForm } from "./FileForm";
 import { badgeOf, isDone, reasonFor, signedBy } from "./itemWords";
 import type { Send } from "./useReview";
 
@@ -21,6 +22,7 @@ interface Props {
   onForm: (form: Form) => void;
   onProof: (id: string) => void;
   onFinished: (answer: OpenRequest, stay: boolean) => void;
+  onAdded: (document: string) => void;
 }
 
 export function Finding(props: Props) {
@@ -79,6 +81,13 @@ export function Finding(props: Props) {
         {form === "ask" && <AskForm {...shared} />}
         {form === "wrong" && <WrongForm {...shared} />}
         {form === "not_needed" && <NotNeededForm {...shared} />}
+        {form === "file" && (
+          <FileForm
+            requestId={data.request.id}
+            onAdded={props.onAdded}
+            onCancel={() => onForm(null)}
+          />
+        )}
         {form === "proof" && place && <ProofForm key={place.quote} {...shared} place={place} />}
       </div>
       {form === null && <Actions {...props} path={path} />}

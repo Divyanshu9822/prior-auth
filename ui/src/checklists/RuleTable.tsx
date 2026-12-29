@@ -4,7 +4,7 @@ import { useState } from "react";
 import { api } from "../shared/api";
 import { Area, Field } from "../shared/Field";
 import type { AppliesTo, ChecklistVersion, Rule } from "../shared/types";
-import { FormDialog } from "./FormDialog";
+import { FormDialog } from "../shared/FormDialog";
 
 const APPLIES: Record<AppliesTo, string> = {
   both: "Every treatment",

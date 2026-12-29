@@ -241,6 +241,15 @@ create policy reader_read on stored_file for select to app_reader using (clinic_
 create policy reader_add on stored_file for insert to app_reader with check (clinic_id = (select job_clinic()) and kind = 'page_image' and state = 'saving');
 create policy reader_change on stored_file for update to app_reader using (clinic_id = (select job_clinic()) and kind = 'page_image' and state = 'saving') with check (state = 'ready');
 
+-- The reader compares a new file with the patient it was added to. It sees that one name and birth date, and no others.
+create function person_on_file(wanted uuid) returns table (name text, born date) language sql stable security definer set search_path = public, pg_temp
+begin atomic
+  select p.name, p.born from document d join patient p on p.id = d.patient_id
+  where d.id = wanted and d.usable = 'checking' and d.clinic_id = job_clinic();
+end;
+revoke all on function person_on_file from public;
+grant execute on function person_on_file to app_reader;
+
 -- Queue. Jobs hold ids, never patient details.
 
 grant select, insert on job to app_api, app_worker;

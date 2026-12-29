@@ -14,8 +14,11 @@ dependencies = [
   "argon2-cffi>=25.1",
   "cryptography>=51",
   "fastapi>=0.170",
+  "pillow>=13.0.0",
   "psycopg[binary,pool]>=3.3",
   "pydantic-settings>=2.16",
+  "pypdfium2>=5.16.1",
+  "python-multipart>=0.0.37",
   "sqlalchemy>=2.1",
   "tzdata>=2026.1",
   "uvicorn>=0.58",
@@ -48,6 +51,10 @@ ignore = ["E501"] # the formatter keeps code short, SQL reads better unbroken
 [tool.mypy]
 strict = true
 packages = ["prior_auth"]
+
+[[tool.mypy.overrides]]
+module = "pypdfium2"
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

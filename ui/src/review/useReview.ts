@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, ApiError } from "../shared/api";
-import type { OpenRequest } from "../shared/types";
+import type { Doc, OpenRequest } from "../shared/types";
 
 export type Send = (path: string, body?: object) => Promise<OpenRequest>;
 
@@ -12,6 +12,19 @@ export function useReview(id: string) {
   const query = useQuery({
     queryKey: key,
     queryFn: () => api<OpenRequest>("GET", `/requests/${id}`),
+  });
+
+  // A new file takes a few seconds to check. Only the list of files is asked for again.
+  const checking = query.data?.documents.some((doc) => doc.usable === "checking") ?? false;
+  useQuery({
+    queryKey: ["documents", id],
+    enabled: checking,
+    refetchInterval: 1500,
+    queryFn: async () => {
+      const documents = await api<Doc[]>("GET", `/requests/${id}/documents`);
+      cache.setQueryData<OpenRequest>(key, (old) => old && { ...old, documents });
+      return documents;
+    },
   });
 
   const send: Send = async (path, body = {}) => {

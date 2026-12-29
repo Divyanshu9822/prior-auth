@@ -15,9 +15,13 @@ from prior_auth.checklists import library
 from prior_auth.checklists import routes as checklists
 from prior_auth.config import Settings
 from prior_auth.db import nobody, open_pool
+from prior_auth.demo import sample_routes
+from prior_auth.documents import routes as documents
+from prior_auth.documents.files import DiskFiles
 from prior_auth.migrate import WrongMode
 from prior_auth.requests import review_routes as review
 from prior_auth.requests import routes as requests
+from prior_auth.requests import starting
 
 log = logging.getLogger(__name__)
 
@@ -35,7 +39,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not row or row["mode"] != chosen.mode:
             pool.close()
             raise WrongMode("The settings and the database disagree about demo or real.")
-        app.state.services = Services(chosen, pool)
+        app.state.services = Services(
+            chosen, pool, DiskFiles(chosen.files_dir, chosen.app_keys / "file_keys")
+        )
         yield
         pool.close()
 
@@ -67,8 +73,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse({"detail": f"Check these fields: {', '.join(fields)}."}, 422)
 
     api = APIRouter(prefix="/api")
-    for module in (sign_in_routes, people, requests, review, checklists, library, activity):
+    for module in (
+        sign_in_routes,
+        people,
+        requests,
+        starting,
+        review,
+        documents,
+        checklists,
+        library,
+        activity,
+    ):
         api.include_router(module.router)
+
+    if chosen.mode == "demo":
+        api.include_router(sample_routes.router)
 
     @api.get("/health")
     def health() -> dict[str, str]:

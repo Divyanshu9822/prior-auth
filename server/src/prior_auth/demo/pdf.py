@@ -1,7 +1,11 @@
 """A one-page PDF, enough to stand in for a package until the demo builds real ones."""
 
+from textwrap import wrap
+
 
 def one_page(lines: list[str]) -> bytes:
+    lines = [part for line in lines for part in (wrap(line, 85) or [""])]
+
     def plain(text: str) -> str:
         return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 

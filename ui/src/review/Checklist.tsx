@@ -8,7 +8,7 @@ import { PageViewer } from "./PageViewer";
 import type { Send } from "./useReview";
 
 /** What a person can do with the open item, besides confirming it. */
-export type Form = "ask" | "wrong" | "not_needed" | "proof" | null;
+export type Form = "ask" | "wrong" | "not_needed" | "proof" | "file" | null;
 
 /** Where the open page is, and the words chosen on it. */
 export interface Place {
@@ -81,6 +81,10 @@ export function Checklist({ data, send }: { data: OpenRequest; send: Send }) {
           setOpened(null);
         }}
         onFinished={finished}
+        onAdded={(document_id) => {
+          setForm(null);
+          setOpened({ document_id, page: 1 });
+        }}
       />
       <PageViewer
         requestId={data.request.id}
@@ -96,6 +100,7 @@ export function Checklist({ data, send }: { data: OpenRequest; send: Send }) {
         }}
         onChoose={setChosen}
         onUse={() => setForm("proof")}
+        onAdd={data.can_edit ? () => setForm("file") : null}
       />
     </div>
   );

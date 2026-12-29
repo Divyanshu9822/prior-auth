@@ -1,7 +1,7 @@
 import type { FormEvent, ReactNode } from "react";
 
-import { Dialog } from "../shared/Dialog";
-import { useSubmit } from "../shared/useSubmit";
+import { Dialog } from "./Dialog";
+import { useSubmit } from "./useSubmit";
 
 interface Props {
   title: string;

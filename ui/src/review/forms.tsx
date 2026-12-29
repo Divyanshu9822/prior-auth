@@ -37,7 +37,7 @@ function copy(text: string): Promise<boolean> {
   }
 }
 
-function Box({
+export function Box({
   title,
   button,
   children,

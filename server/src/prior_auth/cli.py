@@ -9,6 +9,7 @@ from prior_auth.audit.chain import check_chains
 from prior_auth.clinics.setup import set_up_clinic
 from prior_auth.config import Settings
 from prior_auth.demo.seed import load_demo
+from prior_auth.documents.reader import keep_reading
 from prior_auth.keys import create_keys
 from prior_auth.migrate import migrate
 
@@ -36,6 +37,7 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("keys", help="create passwords and keys if they are missing")
     commands.add_parser("migrate", help="bring the database up to date")
+    commands.add_parser("read-files", help="turn added files into pages, until stopped")
     commands.add_parser("load-demo", help="add the made-up clinic, only in demo mode")
     check = commands.add_parser("check-history", help="look for changed or missing entries")
     check.add_argument("--seen", help="the code printed by the last check")
@@ -52,6 +54,8 @@ def main() -> None:
             create_keys(settings)
         case "migrate":
             migrate(settings)
+        case "read-files":
+            keep_reading(settings)
         case "load-demo":
             load_demo(settings)
         case "check-history":

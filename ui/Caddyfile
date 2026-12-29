@@ -6,7 +6,12 @@
 
 :8080 {
 	encode zstd gzip
-	request_body {
+	@files path_regexp ^/api/requests/[0-9a-f-]+/documents$
+	request_body @files {
+		max_size 26MB
+	}
+	@other not path_regexp ^/api/requests/[0-9a-f-]+/documents$
+	request_body @other {
 		max_size 1MB
 	}
 

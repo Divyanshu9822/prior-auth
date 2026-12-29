@@ -300,3 +300,12 @@
     padding: 24px 16px;
   }
 }
+.sheet img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+}
+.viewer .bar {
+  flex-wrap: wrap;
+}

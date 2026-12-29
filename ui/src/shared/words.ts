@@ -47,6 +47,18 @@ const ACTIONS: Record<string, Words> = {
   checklist_filled: () => "Searched the record and filled the checklist",
   question_copied: (_, item) => `Copied a question for the doctor${to(item)}`,
   request_opened: () => "Opened the request",
+  request_started: () => "Started the request by hand",
+  file_upload_started: () => "Began adding a file",
+  file_added: () => "Added a file",
+  file_check_started: () => "Began checking an added file",
+  file_check_failed: () => "Could not check a file, will try again",
+  file_checked: (verdict) =>
+    ({
+      yes: "Checked a file: it names this patient",
+      wrong_patient: "Checked a file: it does not name this patient",
+    })[verdict ?? ""] ?? "Checked a file: it could not be read",
+  picture_opened: () => "Opened a picture of a page",
+  other_picture_opened: () => "Opened a picture of a page that may belong to another patient",
   page_opened: () => "Opened a page of the record",
   other_page_opened: () => "Opened a page that may belong to another patient",
   item_confirmed: (_, item) => `Confirmed${to(item)}`,

@@ -23,7 +23,7 @@ services:
     user: root
     cap_add: [CHOWN]
     network_mode: none
-    volumes: [owner-keys:/keys/owner, app-keys:/keys/app, mail-keys:/keys/mail]
+    volumes: [owner-keys:/keys/owner, app-keys:/keys/app, api-keys:/keys/api, reader-keys:/keys/reader, mail-keys:/keys/mail]
 
   db:
     <<: *locked-down
@@ -47,14 +47,14 @@ services:
   migrate:
     <<: *server
     command: prior-auth migrate
-    volumes: [owner-keys:/keys/owner:ro, app-keys:/keys/app:ro]
+    volumes: [owner-keys:/keys/owner:ro, app-keys:/keys/app:ro, api-keys:/keys/api:ro, reader-keys:/keys/reader:ro]
     networks: [inside]
     depends_on:
       db: { condition: service_healthy }
 
   api:
     <<: *server
-    volumes: [app-keys:/keys/app:ro, files:/data/files, "./library:/library:ro"]
+    volumes: [app-keys:/keys/app:ro, api-keys:/keys/api:ro, files:/data/files, "./library:/library:ro"]
     networks: [inside]
     restart: unless-stopped
     depends_on:
@@ -64,6 +64,17 @@ services:
       interval: 30s
       start_period: 30s
       start_interval: 1s
+
+  # Opens files from outside, so it has its own login and can reach nothing but the database.
+  reader:
+    <<: *server
+    command: prior-auth read-files
+    volumes: [app-keys:/keys/app:ro, reader-keys:/keys/reader:ro, files:/data/files]
+    networks: [inside]
+    mem_limit: 2g
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
 
   web:
     <<: *locked-down
@@ -108,6 +119,8 @@ networks:
 volumes:
   owner-keys:
   app-keys:
+  api-keys:
+  reader-keys:
   mail-keys:
   db:
   files:

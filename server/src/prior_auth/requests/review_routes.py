@@ -1,7 +1,7 @@
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, StringConstraints
 
 from prior_auth.api.context import Person, Services, Shared, needs, note
@@ -76,30 +76,6 @@ def history(request_id: UUID, shared: Shared, person: Staff) -> list[dict[str, A
         return conn.execute(
             ENTRIES + "where e.request_id = %s order by e.id desc limit 500", [request_id]
         ).fetchall()
-
-
-@router.get("/requests/{request_id}/documents/{document_id}/pages/{number}")
-def open_page(
-    request_id: UUID, document_id: UUID, number: int, shared: Shared, person: Staff
-) -> dict[str, Any]:
-    with acting_as(shared.pool, person.id) as conn:
-        patient = patient_of(conn, request_id)
-        page = conn.execute(
-            """select p.body, d.usable from document_page p join document d on d.id = p.document_id
-               where p.document_id = %s and p.number = %s and p.patient_id = %s""",
-            [document_id, number, patient],
-        ).fetchone()
-        if not page:
-            raise HTTPException(404, "This page does not exist.")
-        elses = page["usable"] == "wrong_patient"
-        if elses and "specialist" not in person.roles:
-            raise HTTPException(403, "Only a specialist can open a page of another patient.")
-        note(
-            conn, shared, person, "access", "other_page_opened" if elses else "page_opened",
-            request_id=request_id, patient_id=patient,
-            target_kind="document", target_id=document_id,
-        )  # fmt: skip
-    return {"body": page["body"]}
 
 
 def change(

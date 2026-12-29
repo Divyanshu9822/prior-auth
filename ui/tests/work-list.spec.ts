@@ -25,13 +25,13 @@ test("a manager gives a request to someone else", async ({ page }) => {
   await signIn(page, "Marcus Demo");
   await page.getByRole("link", { name: "Work list" }).click();
   await page.getByRole("button", { name: /^All/ }).click();
-  const owner = page.getByLabel("Owner of Mary Sample");
-  await owner.selectOption({ label: "Dana Demo" });
-  await expect(page.getByText("Mary Sample is now assigned to Dana Demo.")).toBeVisible();
-  await expect(owner.locator("option:checked")).toHaveText("Dana Demo");
-  await expectAccessible(page);
+  const owner = page.getByLabel("Owner of James Demo");
   await owner.selectOption({ label: "Priya Demo" });
-  await expect(page.getByText("Mary Sample is now assigned to Priya Demo.")).toBeVisible();
+  await expect(page.getByText("James Demo is now assigned to Priya Demo.")).toBeVisible();
+  await expect(owner.locator("option:checked")).toHaveText("Priya Demo");
+  await expectAccessible(page);
+  await owner.selectOption({ label: "Dana Demo" });
+  await expect(page.getByText("James Demo is now assigned to Dana Demo.")).toBeVisible();
 });
 
 for (const width of [390, 768, 1280]) {

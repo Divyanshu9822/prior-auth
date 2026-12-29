@@ -18,6 +18,9 @@ services:
   api:
     extends: { file: compose.yaml, service: api }
     environment: *demo
+  reader:
+    extends: { file: compose.yaml, service: reader }
+    environment: *demo
   web:
     extends: { file: compose.yaml, service: web }
   mail:
@@ -31,6 +34,8 @@ networks:
 volumes:
   owner-keys:
   app-keys:
+  api-keys:
+  reader-keys:
   mail-keys:
   db:
   files:

@@ -21,8 +21,10 @@ def migrate(settings: Settings) -> None:
     config.attributes["url"] = settings.migration_database
     command.upgrade(config, "head")
     with psycopg.connect(settings.owner_database) as conn:
-        password = read_secret(settings.app_keys / "api_password")
-        conn.execute(sql.SQL("alter role app_api login password {}").format(sql.Literal(password)))
+        for role, folder in (("app_api", settings.api_keys), ("app_reader", settings.reader_keys)):
+            login = sql.SQL("alter role {} login password {}")
+            password = sql.Literal(read_secret(folder / "password"))
+            conn.execute(login.format(sql.Identifier(role), password))
         conn.execute(
             "insert into instance (mode) values (%s) on conflict do nothing", [settings.mode]
         )

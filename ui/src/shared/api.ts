@@ -18,12 +18,15 @@ export function onSignedOut(callback: () => void) {
 }
 
 export async function api<T = void>(method: Method, path: string, body?: unknown): Promise<T> {
+  const form = body instanceof FormData;
+  const headers: Record<string, string> = { "X-Prior-Auth": "1" };
+  if (!form) headers["Content-Type"] = "application/json";
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
       method,
-      headers: { "X-Prior-Auth": "1", "Content-Type": "application/json" },
-      body: body === undefined ? null : JSON.stringify(body),
+      headers,
+      body: form ? body : body === undefined ? null : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, "The server cannot be reached. Check your connection and try again.");
