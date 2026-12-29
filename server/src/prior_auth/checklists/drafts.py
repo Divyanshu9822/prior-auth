@@ -50,7 +50,7 @@ def changing(shared: Services, person: Person) -> Iterator[Conn]:
         raise HTTPException(
             409, "This version can no longer be changed, or has no rules yet."
         ) from None
-    except (CheckViolation, InsufficientPrivilege):
+    except CheckViolation, InsufficientPrivilege:
         raise HTTPException(403, "Someone else must approve what you wrote.") from None
 
 

@@ -43,7 +43,7 @@ def matches(password_hash: str | None, password: str) -> bool:
     with _slots:
         try:
             _hasher.verify(password_hash or _unused_hash, password[: MAX_LENGTH + 1])
-        except (VerificationError, InvalidHashError):
+        except VerificationError, InvalidHashError:
             return False
     return password_hash is not None
 

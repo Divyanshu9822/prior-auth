@@ -3,7 +3,7 @@ name: prior-auth-test
 
 services:
   db:
-    image: postgres:18-trixie
+    image: postgres:19-trixie
     command: -c fsync=off -c max_connections=200
     environment:
       POSTGRES_HOST_AUTH_METHOD: trust

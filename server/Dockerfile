@@ -1,4 +1,4 @@
-FROM ghcr.io/astral-sh/uv:0.12-python3.13-trixie-slim AS build
+FROM ghcr.io/astral-sh/uv:0.14-python3.15-trixie-slim AS build
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
@@ -8,7 +8,7 @@ COPY migrations migrations
 COPY src src
 RUN uv sync --frozen --no-dev
 
-FROM python:3.13-slim-trixie
+FROM python:3.15-slim-trixie
 RUN useradd --uid 10001 --no-create-home app \
   && install -d -o app -g app /data/files
 COPY --from=build /app /app

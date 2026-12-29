@@ -27,7 +27,7 @@ services:
 
   db:
     <<: *locked-down
-    image: postgres:18-trixie
+    image: postgres:19-trixie
     user: postgres
     environment:
       POSTGRES_DB: prior_auth

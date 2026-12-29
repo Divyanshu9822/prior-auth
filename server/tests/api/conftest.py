@@ -48,7 +48,7 @@ def inbox(monkeypatch: pytest.MonkeyPatch) -> list[EmailMessage]:
 
     class Catcher:
         def __init__(self, *_: Any, **__: Any) -> None: ...
-        def __enter__(self) -> "Catcher":
+        def __enter__(self) -> Catcher:
             return self
 
         def __exit__(self, *_: object) -> None: ...
