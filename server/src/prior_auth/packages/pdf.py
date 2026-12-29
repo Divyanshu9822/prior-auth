@@ -97,11 +97,15 @@ class Numbered(Canvas):  # type: ignore[misc]
 def build(
     found: Contents, pages: list[dict[str, Any]], pictures: dict[Any, bytes], *, made_up: bool
 ) -> tuple[bytes, int]:
-    """Drawn twice: the first time finds out where each page lands, the second writes it in the index."""
+    """Page numbers can make the index longer, which moves the pages. So it is drawn until they hold still."""
     _load_fonts()
     places: dict[Any, int] = {}
-    _draw(found, pages, pictures, made_up, places)
-    return _draw(found, pages, pictures, made_up, places)
+    for _ in range(6):
+        written = dict(places)
+        drawn = _draw(found, pages, pictures, made_up, places)
+        if places == written:
+            return drawn
+    raise RuntimeError("the page numbers did not settle")
 
 
 def _draw(
@@ -114,7 +118,8 @@ def _draw(
     class Page(Numbered):
         footer = f"{about}.  Made up, not a real patient record." if made_up else about
 
-    story = [*_request(r), PageBreak(), *_index(found, dict(places))]
+    titles = {(str(p["document"]), p["number"]): _title(p) for p in pages}
+    story = [*_request(r), PageBreak(), *_index(found, titles, dict(places))]
     for page in pages:
         key = (str(page["document"]), page["number"])
         story += [PageBreak(), Mark(places, key), *_record(page, pictures.get(key))]
@@ -135,8 +140,8 @@ def _table(rows: list[list[Any]], widths: list[float], *, headed: bool) -> Table
                 ("LINEBELOW", (0, 0), (-1, -1), 0.6, LINE),
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
                 ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                ("TOPPADDING", (0, 0), (-1, -1), 6),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
             ]
         )
     )
@@ -166,19 +171,28 @@ def _request(r: dict[str, Any]) -> list[Any]:
     ]  # fmt: skip
 
 
-def _index(found: Contents, places: dict[Any, int]) -> list[Any]:
-    rows = [[text(name, HEAD) for name in ("The payer asks for", "The record says", "Page")]]
+def _title(page: dict[str, Any]) -> str:
+    return (
+        f"{page['title']}, {day(page['written_on'])}" if page["written_on"] else str(page["title"])
+    )
+
+
+def _index(found: Contents, titles: dict[Any, str], places: dict[Any, int]) -> list[Any]:
+    rows = [
+        [text(name, HEAD) for name in ("The payer asks for", "The record says", "Where to find it")]
+    ]
     for item in found.answers:
         if item["status"] == "not_needed":
             rows.append([text(item["wording"]), text(f"Not needed: {item['reason']}"), text("")])
             continue
-        numbers = {places.get((p["document"], p["page"])) for p in item["proofs"]}
+        keys = dict.fromkeys((p["document"], p["page"]) for p in item["proofs"])
+        numbered = sorted((places.get(key, 0), titles.get(key, "Coded record")) for key in keys)
         says = "\n".join(dict.fromkeys(p["value"] or "" for p in item["proofs"]))
-        where = ", ".join(str(n) for n in sorted(n for n in numbers if n))
+        where = "\n".join(f"Page {n}: {title}" if n else title for n, title in numbered)
         rows.append([text(item["wording"]), text(says, BOLD), text(where)])
     return [
         text("Proof index", TITLE),
-        _table(rows, [WIDTH * 0.5, WIDTH * 0.4, WIDTH * 0.1], headed=True),
+        _table(rows, [WIDTH * 0.36, WIDTH * 0.28, WIDTH * 0.36], headed=True),
     ]
 
 
@@ -193,8 +207,12 @@ def _record(page: dict[str, Any], picture: bytes | None) -> list[Any]:
     else:
         signed = f"Signed by {page['author']}" if page["signed"] == "yes" else "Not signed"
         shown = [text(page["body"]), Spacer(1, 18), text(signed, SMALL)]
-    title = f"{page['title']}, {day(page['written_on'])}" if page["written_on"] else page["title"]
-    return [text(title, TITLE), *shown]
+    came = (
+        "From the patient's record"
+        if page["source"] == "ehr"
+        else "Added by the clinic from a file"
+    )
+    return [text(_title(page), TITLE), text(came, SMALL), Spacer(1, 10), *shown]
 
 
 def picture_of(pdf: bytes, number: int) -> bytes | None:

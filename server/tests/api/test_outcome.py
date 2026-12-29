@@ -1,12 +1,15 @@
 """Building the package, sending it, recording the answer and trying again."""
 
 import io
+import re
 from datetime import date, timedelta
 from typing import Any
 
 import pypdfium2
 import pytest
 
+from prior_auth.packages.contents import Contents
+from prior_auth.packages.pdf import build
 from tests.api.conftest import SignIn
 from tests.api.test_review import HEADACHE, MIGRAINE, Desk
 
@@ -33,11 +36,37 @@ def test_the_package_holds_the_proof_and_nothing_else(signed_in: SignIn) -> None
     assert len(pages) == built["pages"]
     assert all(GEORGE in page and f"of {len(pages)}" in page for page in pages)
     used = {p["document_id"] for item in desk.data["items"] for p in item["proofs"]}
-    assert len(pages) == 2 + len(used)
+    records = [page for page in pages if "From the patient's record" in page]
+    assert len(records) == len(used)
+    assert all("Proof index" in p or "Neurology" in p for p in pages[1:])
     assert "Proof index" in pages[1]
     picture = desk.client.get(f"{desk.path}/package/1/pages/1")
     assert picture.headers["content-type"] == "image/png"
     assert desk.client.get(f"{desk.path}/package/1/pages/99").status_code == 404
+
+
+def test_page_numbers_hold_when_the_index_is_long() -> None:
+    request = {
+        "name": "Mary Sample", "born": date(1951, 8, 22), "mrn": "1", "clinic": "C", "round": "first",
+        "planned_on": None, "treatment": "T", "payer": "P", "region": "R", "policy": "L1",
+        "checklist": 1, "is_retry": False, "earlier_number": None,
+    }  # fmt: skip
+    base = {"author": "A", "signed": "yes", "written_on": None, "source": "ehr", "body": "x"}
+    for count in range(12, 46):
+        pages = [
+            base | {"document": str(n), "number": 1, "title": f"Note{n}x"} for n in range(count)
+        ]
+        answers = [
+            {"wording": "Rule " * 9, "status": "found", "reason": None,
+             "proofs": [{"document": str(n), "page": 1, "value": f"Value{n}x"}]}
+            for n in range(count)
+        ]  # fmt: skip
+        shown = words(build(Contents(request, answers), pages, {}, made_up=True)[0])
+        index = " ".join(" ".join(shown).split())
+        for n in range(count):
+            found = re.search(rf"Page (\d+): Note{n}x", index)
+            assert found
+            assert f"Note{n}x" in shown[int(found[1]) - 1]
 
 
 def test_a_change_makes_the_package_old(signed_in: SignIn) -> None:

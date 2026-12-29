@@ -1,6 +1,7 @@
 """Adding a file, and what the reader makes of it."""
 
 import io
+import re
 from collections.abc import Iterator
 from typing import Any
 
@@ -14,6 +15,7 @@ from prior_auth.demo.pdf import one_page
 from prior_auth.documents.files import DiskFiles
 from prior_auth.documents.reader import Reader
 from tests.api.conftest import SignIn
+from tests.api.test_outcome import words
 from tests.api.test_review import MIGRAINE, Desk
 
 MARY = "Patient: Mary Sample  Born: 08/22/1951"
@@ -67,6 +69,25 @@ def test_a_file_about_this_patient_becomes_proof(mary: Desk, reader: Reader) -> 
     assert Image.open(io.BytesIO(picture.content)).size[0] > 500
     assert mary.act(MIGRAINE, "proof", **chosen).status_code == 200
     assert not reader.run_once()
+
+
+def test_an_added_page_is_in_the_package_where_the_index_says(mary: Desk, reader: Reader) -> None:
+    document = add(mary, one_page([MARY, "Migraine on 12 days a month."])).json()["id"]
+    reader.run_once()
+    chosen = {"document_id": document, "page": 1, "quote": "12 days a month", "value": "12 days"}
+    mary.act(MIGRAINE, "proof", **chosen)
+    for item in mary.data["items"]:
+        if not item["settled_by"]:
+            assert mary.act(item["title"], "confirm").status_code == 200
+    assert mary.send("/package").status_code == 200
+    pages = words(mary.client.get(f"{mary.path}/package/1/file").content)
+    row = " ".join(pages[1].split())
+    number = int(re.search(r"12 days Page (\d+): Outside note", row)[1])  # type: ignore[index]
+    assert "Outside note" in pages[number - 1]
+    assert "Added by the clinic" in pages[number - 1]
+    others = set(re.findall(r"Page (\d+): Neurology visit", row))
+    assert others
+    assert all("Neurology visit" in pages[int(n) - 1] for n in others)
 
 
 def test_a_file_about_someone_else_is_kept_apart(

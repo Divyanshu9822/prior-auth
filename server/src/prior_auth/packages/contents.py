@@ -37,7 +37,7 @@ order by i.position
 """
 
 PAGES = """
-select d.id as document, g.number, d.title, d.written_on, d.author, d.signed, g.body, f.object_key,
+select d.id as document, g.number, d.title, d.source, d.written_on, d.author, d.signed, g.body, f.object_key,
   f.key_name
 from document d
 join document_page g on g.document_id = d.id
