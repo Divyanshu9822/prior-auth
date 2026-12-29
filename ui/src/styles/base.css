@@ -412,3 +412,9 @@ dialog::backdrop {
 .btn {
   white-space: nowrap;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

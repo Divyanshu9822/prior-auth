@@ -8,6 +8,7 @@ export default defineConfig({
   use: {
     baseURL: process.env.SITE_URL ?? "http://localhost:8180",
     timezoneId: "America/New_York",
+    contextOptions: { reducedMotion: "reduce" },
     trace: "retain-on-failure",
   },
 });

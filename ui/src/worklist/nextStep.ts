@@ -11,8 +11,8 @@ import { fromToday, plusDays, showDay } from "../shared/dates";
 import type { Tone } from "../shared/Status";
 import type { Status, WorkItem } from "../shared/types";
 
-/** Medicare answers within 7 days, so a request goes out at least that long before treatment. */
-export const ANSWER_DAYS = 7;
+/** Used until a request has a checklist, which names the payer. */
+const payerOf = (r: WorkItem) => r.payer ?? "the payer";
 
 type Badge = [text: string, tone: Tone, icon: LucideIcon];
 
@@ -22,7 +22,7 @@ const BADGES: Record<Status, Badge> = {
   needs_review: ["In review", "info", CircleDashed],
   waiting_for_doctor: ["Waiting for doctor", "quiet", Clock],
   ready: ["Ready to send", "good", CircleCheck],
-  sent: ["Waiting for Medicare", "quiet", Clock],
+  sent: ["Waiting for an answer", "quiet", Clock],
   approved: ["Approved", "good", CircleCheck],
   partly_approved: ["Partly approved", "warn", CircleAlert],
   not_approved: ["Not approved", "bad", CircleX],
@@ -42,9 +42,10 @@ const BEFORE_SENDING: Status[] = [
   "rejected",
 ];
 
+/** The last day that still leaves the payer its full time to answer before the treatment. */
 export function sendBy(r: WorkItem): string | null {
-  return r.planned_on && BEFORE_SENDING.includes(r.status)
-    ? plusDays(r.planned_on, -ANSWER_DAYS)
+  return r.planned_on && r.answer_days !== null && BEFORE_SENDING.includes(r.status)
+    ? plusDays(r.planned_on, -r.answer_days)
     : null;
 }
 
@@ -78,15 +79,18 @@ export function nextStep(r: WorkItem, today: string): [step: string, why: string
     case "ready":
       return ["Build and send the package", "Every item is confirmed"];
     case "sent": {
-      const due = plusDays(r.sent_on ?? today, ANSWER_DAYS);
-      return ["Record Medicare's answer", `Due ${showDay(due)}, ${fromToday(today, due)}`];
+      const due = plusDays(r.sent_on ?? today, r.answer_days ?? 0);
+      return [
+        `Record the answer from ${payerOf(r)}`,
+        `Due ${showDay(due)}, ${fromToday(today, due)}`,
+      ];
     }
     case "approved":
     case "partly_approved":
       return ["Nothing to do", `Valid until ${valid}`];
     case "not_approved":
     case "rejected":
-      return ["Fix the reason and send again", "Medicare gave a reason"];
+      return ["Fix the reason and send again", `The reason came from ${payerOf(r)}`];
     case "waiting_for_doctor":
       return [
         r.remind ? "Remind the doctor" : "Wait for the doctor's note",

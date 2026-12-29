@@ -6,7 +6,6 @@ import { Notice } from "../shared/Notice";
 import { hasRole, usePerson } from "../shared/session";
 import type { View, WorkPage } from "../shared/types";
 import { useSearch } from "./search";
-import { ANSWER_DAYS } from "./nextStep";
 import { WorkTable } from "./WorkTable";
 
 const VIEWS: [View, string][] = [
@@ -74,8 +73,7 @@ export function WorkListPage() {
               </label>
             )}
             <span className="soft small">
-              Most urgent first. "Send by" leaves Medicare its {ANSWER_DAYS} days to answer before
-              the treatment.
+              Most urgent first. "Send by" leaves the payer time to answer before the treatment.
             </span>
           </div>
         </>

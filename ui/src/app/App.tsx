@@ -2,6 +2,8 @@ import { Navigate, Route, Routes } from "react-router";
 
 import { ActivityPage } from "../activity/ActivityPage";
 import { PeoplePage } from "../people/PeoplePage";
+import { ChecklistPage } from "../checklists/ChecklistPage";
+import { ChecklistsPage } from "../checklists/ChecklistsPage";
 import { hasRole, useSession } from "../shared/session";
 import { ChoosePassword } from "../signin/ChoosePassword";
 import { ForgotPassword } from "../signin/ForgotPassword";
@@ -54,6 +56,8 @@ function Inside() {
             <Route path="/activity" element={<ActivityPage />} />
           )}
           {hasRole(person, "administrator") && <Route path="/people" element={<PeoplePage />} />}
+          <Route path="/checklists" element={<ChecklistsPage />} />
+          <Route path="/checklists/:id" element={<ChecklistPage />} />
           <Route path="*" element={<Navigate to={home} replace />} />
         </Routes>
       </Shell>

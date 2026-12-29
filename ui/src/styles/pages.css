@@ -125,3 +125,26 @@
   border-color: var(--action);
   background: var(--action-bg);
 }
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+}
+.stack > .page-head {
+  margin-bottom: 0;
+}
+.checklists table,
+.rules table {
+  min-width: 760px;
+}
+.rules .off td {
+  background: var(--subtle);
+  color: var(--soft);
+}

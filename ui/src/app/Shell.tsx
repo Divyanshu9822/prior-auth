@@ -1,4 +1,4 @@
-import { History, Inbox, Lock, LogOut, ShieldCheck, Users } from "lucide-react";
+import { History, ListChecks, Inbox, Lock, LogOut, ShieldCheck, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { NavLink } from "react-router";
 
@@ -21,6 +21,7 @@ export function Shell({ children }: { children: ReactNode }) {
       icon: History,
       show: hasRole(person, "manager", "administrator"),
     },
+    { to: "/checklists", text: "Checklists", icon: ListChecks, show: true },
     { to: "/people", text: "People", icon: Users, show: hasRole(person, "administrator") },
   ].filter((link) => link.show);
 

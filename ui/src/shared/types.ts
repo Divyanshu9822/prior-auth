@@ -49,7 +49,10 @@ export interface WorkItem {
   born: string;
   mrn: string;
   status: Status;
-  treatment_name: string;
+  /** From the checklist the request uses. Empty until it has one. */
+  treatment_name: string | null;
+  payer: string | null;
+  answer_days: number | null;
   round: "first" | "repeat";
   is_retry: boolean;
   planned_on: string | null;
@@ -87,4 +90,51 @@ export interface Entry {
   target: string | null;
   patient: string | null;
   mrn: string | null;
+}
+
+export type AppliesTo = "first" | "repeat" | "both";
+
+export interface ChecklistSummary {
+  id: string;
+  name: string;
+  payer: string;
+  region: string;
+  policy_code: string;
+  in_use: number | null;
+  effective_from: string | null;
+  open_state: "draft" | "in_review" | null;
+  open_number: number | null;
+}
+
+export interface Rule {
+  id: string;
+  wording: string;
+  policy_quote: string;
+  applies_to: AppliesTo;
+  retired: boolean;
+  policy_label: string;
+  source_url: string;
+}
+
+export interface ChecklistVersion {
+  id: string;
+  number: number;
+  state: "draft" | "in_review" | "approved";
+  effective_from: string | null;
+  answer_days: number;
+  approval_days: number;
+  written_by: string;
+  approved_by: string | null;
+  i_wrote_some: boolean;
+  rules: Rule[];
+}
+
+export interface Checklist {
+  id: string;
+  name: string;
+  payer: string;
+  region: string;
+  policy_code: string;
+  policy_title: string;
+  versions: ChecklistVersion[];
 }

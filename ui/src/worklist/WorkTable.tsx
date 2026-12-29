@@ -61,7 +61,7 @@ function Row({ row }: { row: WorkItem }) {
         </div>
       </td>
       <td>
-        {row.treatment_name}
+        {row.treatment_name ?? "No checklist yet"}
         <div className="soft small">
           {row.round === "repeat" ? "Repeat treatment" : "First treatment"}
           {row.is_retry && ", sent before"}
