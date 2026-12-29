@@ -1,0 +1,370 @@
+-- Who may do what, enforced by PostgreSQL itself.
+-- Each part of the system has its own login and can do only its own job:
+--   app_api        acts for a signed-in person
+--   app_worker     finds proof and builds packages, for one clinic at a time
+--   app_reader     turns files into text, nothing else
+--   app_retention  removes patient data when the hospital's rule says so
+
+grant usage on schema public to app_api, app_worker, app_reader, app_retention;
+
+-- Who is asking. The API sets app.user_id for each transaction. The clinic and roles are looked up, never taken from the API.
+
+create function my_id() returns uuid language sql stable
+return nullif(current_setting('app.user_id', true), '')::uuid;
+
+create function my_clinic() returns uuid language sql stable security definer set search_path = public, pg_temp
+begin atomic select clinic_id from app_user where id = my_id() and active; end;
+
+create function i_am(variadic wanted text[]) returns boolean language sql stable security definer set search_path = public, pg_temp
+begin atomic select exists (select from user_role r join app_user u on u.id = r.user_id where u.id = my_id() and u.active and r.role = any (wanted)); end;
+
+create function job_clinic() returns uuid language sql stable
+return nullif(current_setting('app.clinic_id', true), '')::uuid;
+
+-- Sign-in. The API can use these functions but cannot read or write sessions, links or password hashes itself.
+
+create function find_login(wanted text) returns table (user_id uuid, clinic_id uuid, password_hash text, paused_until timestamptz)
+language sql stable security definer set search_path = public, pg_temp
+begin atomic
+  select id, clinic_id, case when paused_until > now() then null else password_hash end, paused_until
+  from app_user where lower(email) = lower(wanted) and active;
+end;
+
+-- From the fifth wrong password in a row, each one adds a longer pause, up to 15 minutes.
+create function sign_in_failed(who uuid) returns void
+language sql volatile security definer set search_path = public, pg_temp
+begin atomic
+  update app_user set failed_sign_ins = failed_sign_ins + 1,
+    paused_until = case when failed_sign_ins >= 4 then now() + least(power(2, least(failed_sign_ins, 10) - 4), 15) * interval '1 minute' end
+  where id = who;
+end;
+
+create function start_session(token bytea) returns void
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+begin
+  update app_user set failed_sign_ins = 0, paused_until = null
+    where id = my_id() and active and password_hash is not null and (paused_until is null or paused_until <= now());
+  if not found then raise exception 'this account cannot sign in now' using errcode = 'insufficient_privilege'; end if;
+  insert into session (token_hash, user_id) values (token, my_id());
+end $$;
+
+create function find_session(wanted bytea) returns uuid
+language sql volatile security definer set search_path = public, pg_temp
+begin atomic
+  update session s set last_seen_at = now() from app_user u
+  where s.token_hash = wanted and u.id = s.user_id and u.active and s.expires_at > now() and s.last_seen_at > now() - interval '15 minutes'
+  returning s.user_id;
+end;
+
+create function end_session(wanted bytea) returns void
+language sql volatile security definer set search_path = public, pg_temp
+begin atomic delete from session where token_hash = wanted; end;
+
+-- Changing someone's access needs the administrator's password again, for every save.
+-- The API checks the password, then calls this. It counts for the current transaction only.
+create function password_confirmed(token bytea) returns void
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+begin
+  update session s set confirmed_tx = pg_current_xact_id() from app_user u
+    where s.token_hash = token and s.user_id = my_id() and u.id = s.user_id and u.active and (u.paused_until is null or u.paused_until <= now())
+      and s.expires_at > now() and s.last_seen_at > now() - interval '15 minutes';
+  if not found then raise exception 'sign in again' using errcode = 'insufficient_privilege'; end if;
+end $$;
+
+create function just_confirmed() returns boolean language sql stable security definer set search_path = public, pg_temp
+begin atomic select exists (select from session where user_id = my_id() and confirmed_tx = pg_current_xact_id_if_assigned()); end;
+
+-- Passwords change only through a one-time link sent to the person's own email.
+-- Nobody signed in: "forgot password", three links an hour at most. Signed in: an administrator helping someone in their clinic.
+create function make_password_link(wanted text, token bytea) returns table (email text, purpose text)
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare person app_user;
+begin
+  select * into person from app_user u where lower(u.email) = lower(wanted) and u.active for update;
+  if not found then return; end if;
+  if my_id() is not null and not (i_am('administrator') and person.clinic_id = my_clinic() and just_confirmed()) then
+    raise exception 'only an administrator who confirmed their password can do this' using errcode = 'insufficient_privilege';
+  end if;
+  if my_id() is null and (select count(*) from password_link l where l.user_id = person.id and l.created_at > now() - interval '1 hour') >= 3 then return; end if;
+  update password_link l set expires_at = now() where l.user_id = person.id and l.used_at is null and l.expires_at > now();
+  return query insert into password_link as l (token_hash, user_id, purpose, expires_at)
+    values (token, person.id, case when person.password_hash is null then 'invite' else 'reset' end,
+      now() + case when person.password_hash is null then interval '24 hours' else interval '30 minutes' end)
+    returning person.email, l.purpose;
+end $$;
+
+-- Setting a password uses up the link and signs the person out everywhere.
+create function use_password_link(token bytea, new_hash text) returns uuid
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare who uuid;
+begin
+  update password_link l set used_at = now() from app_user u
+    where l.token_hash = token and l.used_at is null and l.expires_at > now() and u.id = l.user_id and u.active returning l.user_id into who;
+  if who is null then return null; end if;
+  update app_user set password_hash = new_hash, failed_sign_ins = 0, paused_until = null where id = who;
+  delete from session where user_id = who;
+  return who;
+end $$;
+
+create function forget_old_sign_ins() returns void
+language sql volatile security definer set search_path = public, pg_temp
+begin atomic
+  delete from session where expires_at < now();
+  delete from password_link where expires_at < now() - interval '1 day';
+end;
+
+revoke all on function find_login, sign_in_failed, start_session, find_session, end_session, make_password_link, use_password_link, forget_old_sign_ins, password_confirmed, just_confirmed, my_clinic, i_am from public;
+grant execute on function find_login, sign_in_failed, start_session, find_session, end_session, make_password_link, use_password_link, password_confirmed, just_confirmed, my_clinic, i_am to app_api;
+grant execute on function forget_old_sign_ins to app_retention;
+
+-- Row rules for patient tables. When a table has several update rules, PostgreSQL combines their checks,
+-- so every check must name its own role.
+
+do $$
+declare t text;
+begin
+  foreach t in array array['patient', 'request', 'stored_file', 'document', 'document_page', 'item_result', 'proof', 'doctor_question', 'doctor_question_item', 'package', 'submission', 'decision'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('create policy staff_read on %I for select to app_api using (clinic_id = (select my_clinic()) and (select i_am(''specialist'', ''manager'')))', t);
+    execute format('create policy retention on %I to app_retention using (clinic_id = (select job_clinic()))', t);
+    execute format('grant select on %I to app_api', t);
+    execute format('grant select, delete on %I to app_retention', t);
+  end loop;
+  foreach t in array array['patient', 'request', 'stored_file', 'document', 'document_page', 'item_result', 'proof', 'doctor_question', 'doctor_question_item', 'package'] loop
+    execute format('create policy worker_read on %I for select to app_worker using (clinic_id = (select job_clinic()))', t);
+    execute format('grant select on %I to app_worker', t);
+  end loop;
+end $$;
+
+-- What a specialist may write. Decisions always carry their own name.
+
+grant insert on patient, request, stored_file, document, doctor_question, doctor_question_item, item_result, proof, submission, decision to app_api;
+grant update (status, planned_on, round, region, approval_needed, approval_reason, checklist_version_id, assigned_to, version) on request to app_api;
+grant update (status, settled_by, settled_at, settle_note) on item_result to app_api;
+grant update (state, decided_by, decided_at) on proof to app_api;
+grant update (outcome, document_id, closed_at, closed_by) on doctor_question_item to app_api;
+grant update (state) on stored_file to app_api, app_worker, app_reader, app_retention;
+grant update (usable) on document to app_api;
+
+do $$
+declare rule record;
+begin
+  for rule in select * from (values
+    ('patient', 'true'), ('request', 'true'),
+    ('stored_file', 'kind = ''document'' and state = ''saving'''),
+    ('document', 'added_by = (select my_id()) and source = ''upload'' and usable = ''checking'''),
+    ('doctor_question_item', 'outcome = ''waiting'''),
+    ('doctor_question', 'written_by = (select my_id())'),
+    ('item_result', 'settled_by is null or settled_by = (select my_id())'),
+    ('proof', 'found_by = ''person'' and decided_by = (select my_id())'),
+    ('submission', 'recorded_by = (select my_id())'),
+    ('decision', 'recorded_by = (select my_id())')) as v(name, own) loop
+    execute format('create policy specialist_add on %I for insert to app_api with check (clinic_id = (select my_clinic()) and (select i_am(''specialist'')) and (%s))', rule.name, rule.own);
+  end loop;
+end $$;
+
+create policy staff_change on request for update to app_api
+  using (clinic_id = (select my_clinic()) and (select i_am('specialist', 'manager')));
+create policy specialist_change on item_result for update to app_api
+  using (clinic_id = (select my_clinic()) and (select i_am('specialist'))) with check (settled_by is null or settled_by = (select my_id()));
+create policy specialist_change on proof for update to app_api
+  using (clinic_id = (select my_clinic()) and (select i_am('specialist'))) with check (decided_by = (select my_id()));
+create policy specialist_change on doctor_question_item for update to app_api
+  using (clinic_id = (select my_clinic()) and (select i_am('specialist')) and outcome = 'waiting') with check (closed_by = (select my_id()));
+create policy specialist_change on stored_file for update to app_api
+  using (clinic_id = (select my_clinic()) and (select i_am('specialist')) and kind = 'document' and state = 'saving') with check (state = 'ready');
+-- Staff can set a file aside. Only the document reader can clear one for use.
+create policy specialist_change on document for update to app_api
+  using (clinic_id = (select my_clinic()) and (select i_am('specialist'))) with check (usable not in ('yes', 'checking'));
+
+-- A manager may only reassign.
+create function manager_only_assigns() returns trigger language plpgsql as $$
+begin
+  if current_user = 'app_api' then
+    if (to_jsonb(new) - 'assigned_to' - 'version') is distinct from (to_jsonb(old) - 'assigned_to' - 'version') and not i_am('specialist') then
+      raise exception 'a manager can only change who a request is assigned to' using errcode = 'insufficient_privilege';
+    end if;
+  end if;
+  return new;
+end $$;
+create trigger manager_only_assigns before update on request for each row execute function manager_only_assigns();
+
+-- The worker suggests. It can never accept proof, settle an item or record a decision.
+
+grant insert on patient, stored_file, document, item_result, proof, package, ai_run to app_worker;
+grant update (outcome, document_id, closed_at) on doctor_question_item to app_worker;
+grant update (status, version) on request to app_worker;
+grant update (status, looked_in) on item_result to app_worker;
+create policy worker_add on patient for insert to app_worker with check (clinic_id = (select job_clinic()));
+create policy worker_add on document for insert to app_worker with check (clinic_id = (select job_clinic()) and source = 'ehr' and usable <> 'yes');
+create policy worker_add on stored_file for insert to app_worker with check (clinic_id = (select job_clinic()) and kind in ('document', 'package') and state = 'saving');
+create policy worker_change on stored_file for update to app_worker using (clinic_id = (select job_clinic()) and state = 'saving') with check (state = 'ready');
+create policy worker_change on doctor_question_item for update to app_worker
+  using (clinic_id = (select job_clinic()) and outcome = 'waiting') with check (outcome = 'answered');
+create policy worker_add on package for insert to app_worker with check (clinic_id = (select job_clinic()));
+create policy worker_add on item_result for insert to app_worker with check (clinic_id = (select job_clinic()) and settled_by is null);
+create policy worker_add on proof for insert to app_worker with check (clinic_id = (select job_clinic()) and state = 'suggested' and found_by in ('ai', 'code'));
+create policy worker_change on request for update to app_worker using (clinic_id = (select job_clinic()))
+  with check (status in ('searching', 'needs_review', 'ready'));
+create policy worker_change on item_result for update to app_worker using (clinic_id = (select job_clinic()) and settled_by is null);
+
+-- The reader opens files from outside, so it sees only files, documents and pages.
+
+grant select on document to app_reader;
+grant update (usable, signed) on document to app_reader;
+grant select, insert on document_page to app_reader;
+create policy reader on document to app_reader using (clinic_id = (select job_clinic()));
+create policy reader on document_page to app_reader using (clinic_id = (select job_clinic()));
+grant select, insert on stored_file to app_reader;
+create policy reader_read on stored_file for select to app_reader using (clinic_id = (select job_clinic()) and kind <> 'package');
+create policy reader_add on stored_file for insert to app_reader with check (clinic_id = (select job_clinic()) and kind = 'page_image' and state = 'saving');
+create policy reader_change on stored_file for update to app_reader using (clinic_id = (select job_clinic()) and kind = 'page_image' and state = 'saving') with check (state = 'ready');
+
+-- Queue. Jobs hold ids, never patient details.
+
+grant select, insert on job to app_api, app_worker;
+grant select on job to app_reader;
+grant update (state, attempt, run_after, claim, lease_until, error_code) on job to app_worker, app_reader;
+alter table job enable row level security;
+create policy staff_add on job for insert to app_api with check (clinic_id = (select my_clinic()) and (select i_am('specialist')));
+create policy staff_read on job for select to app_api using (clinic_id = (select my_clinic()) and (select i_am('specialist', 'manager')));
+create policy worker on job to app_worker using (kind <> 'read_document') with check (true);
+create policy reader on job to app_reader using (kind = 'read_document');
+grant select on ai_run to app_worker;
+
+-- Checklists. Everyone signed in can read. Specialists and managers draft, a manager who did not write it approves,
+-- and the worker adds policies and suggestions.
+
+grant select on policy, policy_version, policy_check, checklist, checklist_version, checklist_item, checklist_suggestion to app_api, app_worker;
+grant insert on policy_version, policy_check to app_worker;
+grant insert on checklist_version, checklist_item, checklist_suggestion to app_api, app_worker;
+grant update (state, effective_from, approved_by, approved_at) on checklist_version to app_api;
+grant update (wording, position, applies_to, rule, policy_version_id, policy_quote, retired) on checklist_item to app_api;
+grant update (state, final_wording, decided_by, decided_at) on checklist_suggestion to app_api;
+alter table checklist_version enable row level security;
+alter table checklist_item enable row level security;
+alter table checklist_suggestion enable row level security;
+create policy signed_in_read on checklist_version for select to app_api using ((select my_clinic()) is not null);
+create policy signed_in_read on checklist_item for select to app_api using ((select my_clinic()) is not null);
+create policy signed_in_read on checklist_suggestion for select to app_api using ((select my_clinic()) is not null);
+create policy editor_add on checklist_version for insert to app_api with check ((select i_am('specialist', 'manager')) and state = 'draft' and created_by = (select my_id()));
+create policy editor_send on checklist_version for update to app_api using ((select i_am('specialist', 'manager')) and state = 'draft') with check ((select i_am('specialist', 'manager')) and state in ('draft', 'in_review'));
+create policy approver_decide on checklist_version for update to app_api using ((select i_am('manager')) and state = 'in_review')
+  with check ((select i_am('manager')) and (state = 'draft' or (state = 'approved' and approved_by = (select my_id()))));
+
+-- A version must be sent for review before approval, and nobody approves wording they wrote.
+create function review_before_approval() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if new.state = 'approved' and old.state = 'draft' then
+    raise exception 'send the checklist for review first' using errcode = 'restrict_violation';
+  end if;
+  if new.state = 'approved' and exists (select from checklist_item where version_id = new.id and edited_by = new.approved_by) then
+    raise exception 'someone else must approve wording you wrote' using errcode = 'check_violation';
+  end if;
+  return new;
+end $$;
+create trigger review_before_approval before update on checklist_version for each row execute function review_before_approval();
+
+create function remember_editor() returns trigger language plpgsql as $$
+begin
+  new.edited_by := coalesce(my_id(), new.edited_by);
+  return new;
+end $$;
+create trigger remember_editor before insert or update on checklist_item for each row execute function remember_editor();
+
+create policy editor_add on checklist_item for insert to app_api with check ((select i_am('specialist', 'manager')));
+create policy editor_change on checklist_item for update to app_api using ((select i_am('specialist', 'manager')));
+create policy editor_add on checklist_suggestion for insert to app_api with check ((select i_am('specialist', 'manager')) and made_by = 'person');
+create policy editor_change on checklist_suggestion for update to app_api using ((select i_am('specialist', 'manager'))) with check (decided_by = (select my_id()));
+create policy worker_read on checklist_version for select to app_worker using (true);
+create policy worker_read on checklist_item for select to app_worker using (true);
+create policy worker_read on checklist_suggestion for select to app_worker using (true);
+create policy worker_add on checklist_suggestion for insert to app_worker with check (made_by = 'ai' and state = 'open');
+
+
+-- People. An administrator can add and switch off accounts, but can never set or read a password.
+
+grant select (id, clinic_id, name, email, active) on app_user to app_api;
+grant insert (id, clinic_id, name, email) on app_user to app_api;
+grant insert on user_role to app_api;
+grant update (name, active) on app_user to app_api;
+grant select, delete on user_role to app_api;
+grant select on clinic, instance to app_api, app_worker, app_reader;
+alter table app_user enable row level security;
+alter table user_role enable row level security;
+grant select, insert, delete on closed_day to app_api;
+alter table closed_day enable row level security;
+create policy same_clinic on closed_day for select to app_api using (clinic_id = (select my_clinic()));
+create policy admin_add on closed_day for insert to app_api with check (clinic_id = (select my_clinic()) and (select i_am('administrator')));
+create policy admin_remove on closed_day for delete to app_api using (clinic_id = (select my_clinic()) and (select i_am('administrator')));
+create policy same_clinic on app_user for select to app_api using (clinic_id = (select my_clinic()));
+create policy admin_add on app_user for insert to app_api with check (clinic_id = (select my_clinic()) and (select i_am('administrator')) and (select just_confirmed()));
+create policy admin_change on app_user for update to app_api using (clinic_id = (select my_clinic()) and (select i_am('administrator')) and (select just_confirmed()));
+create policy same_clinic on user_role for select to app_api using (user_id in (select id from app_user));
+create policy admin_add on user_role for insert to app_api with check ((select i_am('administrator')) and (select just_confirmed()) and user_id <> (select my_id()) and user_id in (select id from app_user));
+create policy admin_remove on user_role for delete to app_api using ((select i_am('administrator')) and (select just_confirmed()) and user_id <> (select my_id()) and user_id in (select id from app_user));
+
+-- History. Add only, under your own name.
+-- Specialists read the work on the one request they have open. Managers read everything in their clinic.
+-- Administrators read sign-ins and account changes, which never point to a patient.
+
+grant select on audit_event to app_api;
+grant insert (clinic_id, actor_kind, actor_id, area, action, patient_id, source, target_kind, target_id, request_id, result, previous_hash, hash)
+  on audit_event to app_api, app_worker, app_reader, app_retention;
+alter table audit_event enable row level security;
+alter table audit_event add constraint account_has_no_patient check (area <> 'account' or (patient_id is null and request_id is null));
+
+create function open_request() returns uuid language sql stable
+return nullif(current_setting('app.request_id', true), '')::uuid;
+
+create policy add_own on audit_event for insert to app_api with check (
+  (actor_kind = 'user' and actor_id = (select my_id()) and clinic_id = (select my_clinic()))
+  or (actor_kind = 'system' and area = 'account' and actor_id is null
+    and ((action = 'sign_in' and result <> 'ok') or action = 'password_link_asked')));
+create policy specialist_read on audit_event for select to app_api
+  using (clinic_id = (select my_clinic()) and area = 'request' and request_id = (select open_request()) and (select i_am('specialist')));
+create policy manager_read on audit_event for select to app_api using (clinic_id = (select my_clinic()) and (select i_am('manager')));
+create policy administrator_read on audit_event for select to app_api
+  using (clinic_id = (select my_clinic()) and area = 'account' and (select i_am('administrator')));
+create policy job_add on audit_event for insert to app_worker, app_reader, app_retention
+  with check (actor_kind = 'job' and (clinic_id is null or clinic_id = (select job_clinic())));
+
+-- The newest hash in a clinic's chain. The lock makes entries join the chain one at a time, until the transaction ends.
+create function history_tail(for_clinic uuid) returns table (hash bytea, at timestamptz)
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended('history ' || coalesce(for_clinic::text, ''), 0));
+  if for_clinic is null then
+    return query select e.hash, now() from audit_event e where e.clinic_id is null order by e.id desc limit 1;
+  else
+    return query select e.hash, now() from audit_event e where e.clinic_id = for_clinic order by e.id desc limit 1;
+  end if;
+  if not found then return query select decode(repeat('00', 32), 'hex'), now(); end if;
+end $$;
+revoke all on function history_tail from public;
+grant execute on function history_tail to app_api, app_worker, app_reader, app_retention;
+
+-- A change cannot be saved without a history entry in the same transaction.
+create function must_be_recorded() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not exists (select from audit_event where tx = pg_current_xact_id()) then
+    raise exception 'this change has no history entry' using errcode = 'integrity_constraint_violation';
+  end if;
+  return null;
+end $$;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['patient', 'request', 'stored_file', 'document', 'document_page', 'item_result', 'proof', 'doctor_question', 'doctor_question_item', 'package', 'submission', 'decision', 'closed_day',
+    'checklist_version', 'checklist_item', 'checklist_suggestion', 'app_user', 'user_role'] loop
+    execute format('create constraint trigger recorded after insert or update or delete on %I deferrable initially deferred
+      for each row when (starts_with(current_user, ''app_'')) execute function must_be_recorded()', t);
+  end loop;
+end $$;
+
+-- Sign-ins and passwords go through functions that run as the owner, so these are checked for everyone.
+create constraint trigger recorded after insert on session deferrable initially deferred for each row execute function must_be_recorded();
+create constraint trigger recorded after insert or update on password_link deferrable initially deferred for each row execute function must_be_recorded();
+create constraint trigger recorded_sign_in after update on app_user deferrable initially deferred
+  for each row when (old.password_hash is distinct from new.password_hash or new.failed_sign_ins > old.failed_sign_ins) execute function must_be_recorded();
