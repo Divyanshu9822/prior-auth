@@ -2,7 +2,7 @@ import pytest
 
 from tests.database.caller import Caller
 
-DRAFT = "insert into checklist_version (id, checklist_id, number, created_by) values ('{clinic}', '{checklist}', 2, '{%s}')"
+DRAFT = "insert into checklist_version (id, checklist_id, clinic_id, number, answer_days, approval_days, created_by) values ('{clinic}', '{checklist}', '{clinic}', 2, 7, 120, '{%s}')"
 ADD_ITEM = """insert into checklist_item (version_id, item_key, position, wording, rule, policy_version_id, policy_quote)
   values ('{%s}', 'new', 1, 'new', '{{}}', '{policy_version}', 'q')"""
 SEND = "update checklist_version set state = 'in_review' where number = 2"
@@ -71,3 +71,58 @@ def test_another_manager_approves(sent: Caller) -> None:
 
 def test_wording_is_fixed_after_sending(sent: Caller) -> None:
     assert sent.is_refused(REWORD)
+
+
+@pytest.mark.parametrize(
+    "table", ["policy", "policy_version", "checklist", "checklist_version", "checklist_item"]
+)
+def test_other_clinics_have_their_own_checklists(caller: Caller, table: str) -> None:
+    caller.become("priya")
+    assert caller.run(f"select from {table}")
+    caller.become("olive")
+    assert caller.is_refused(f"select from {table}")
+
+
+def test_other_clinics_cannot_draft_here(caller: Caller) -> None:
+    caller.become("olive")
+    assert caller.is_refused(DRAFT % "olive")
+
+
+def test_administrator_reads_but_never_writes(caller: Caller) -> None:
+    caller.become("alex")
+    assert caller.run("select from checklist_item")
+    assert caller.is_refused(DRAFT % "alex")
+
+
+def test_time_limits_need_a_second_person_too(caller: Caller) -> None:
+    caller.become("priya")
+    caller.run(DRAFT % "priya")
+    caller.run(ADD_ITEM % "clinic")
+    caller.become("marcus")
+    limits = "update checklist_version set approval_days = 90 where number = 2"
+    assert caller.run(limits)
+    assert caller.run(SEND)
+    assert caller.is_refused(limits.replace("90", "91"))
+    assert caller.is_refused(APPROVE % "marcus")
+    caller.become("elena")
+    assert caller.run(APPROVE % "elena")
+
+
+def test_an_empty_checklist_cannot_be_sent(caller: Caller) -> None:
+    caller.become("priya")
+    caller.run(DRAFT % "priya")
+    assert caller.is_refused(SEND)
+
+
+def test_nobody_chooses_when_an_approval_ends(caller: Caller) -> None:
+    caller.become("priya")
+    caller.run(
+        "insert into decision (request_id, clinic_id, outcome, tracking_number, decided_on, last_valid_day, recorded_by) "
+        "values ('{william_request}', '{clinic}', 'approved', 'T', current_date, '2099-01-01', '{priya}')"
+    )
+    row = caller.conn.execute(
+        "select last_valid_day - decided_on + 1 as days from decision where request_id = %s",
+        [caller.ids["william_request"]],
+    ).fetchone()
+    assert row
+    assert row["days"] == 120

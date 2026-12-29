@@ -74,8 +74,8 @@ def add_other_clinic(conn: psycopg.Connection[Any]) -> None:
         [patient, clinic],
     )
     conn.execute(
-        """insert into request (id, clinic_id, patient_id, treatment, region, round, planned_on, checklist_version_id)
-           select %s, %s, %s, 't', 'J15', 'first', current_date, id from checklist_version""",
+        """insert into request (id, clinic_id, patient_id, treatment, region, round, planned_on)
+           values (%s, %s, %s, 't', 'J15', 'first', current_date)""",
         [request, clinic, patient],
     )
 

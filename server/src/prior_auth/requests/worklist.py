@@ -9,26 +9,26 @@ from prior_auth.db import Conn
 type View = Literal["todo", "waiting", "approved", "all"]
 
 PAGE = 50
-ANSWER_DAYS = 7  # Medicare answers within 7 days
-REMIND_AFTER = 2  # working days
 
 # status is how far a request got. The view adds what matters today: a late approval or a due reminder.
 OPEN = """
 with open_request as (
-  select r.id, r.status, r.treatment, r.region, r.round, r.planned_on, r.assigned_to, r.version,
+  select r.id, r.status, r.treatment, r.round, r.planned_on, r.assigned_to, r.version,
     r.previous_request_id is not null as is_retry,
-    p.name, p.born, p.mrn, s.sent_on, d.last_valid_day,
+    p.name, p.born, p.mrn, s.sent_on, d.last_valid_day, v.answer_days, k.payer, k.name as treatment_name,
     r.status in ('approved', 'partly_approved') and r.planned_on > d.last_valid_day as ends_too_early,
-    q.waited, coalesce(q.waited >= %(remind_after)s, false) as remind
+    q.waited, coalesce(q.waited >= c.remind_after_days, false) as remind
   from request r
   join patient p on p.id = r.patient_id
+  join clinic c on c.id = r.clinic_id
+  left join checklist_version v on v.id = r.checklist_version_id
+  left join checklist k on k.id = v.checklist_id
   left join submission s on s.request_id = r.id
   left join decision d on d.request_id = r.id
   left join lateral (
     select working_days(min(n.copied_at at time zone c.time_zone)::date, %(today)s, r.clinic_id) as waited
     from doctor_question_item i
     join doctor_question n on n.id = i.question_id
-    join clinic c on c.id = r.clinic_id
     where r.status = 'waiting_for_doctor' and i.request_id = r.id and i.outcome = 'waiting'
   ) q on true
   where r.status <> 'closed'
@@ -43,16 +43,16 @@ with open_request as (
     end as view,
     case
       when ends_too_early then date '0001-01-01'
-      when status = 'sent' then sent_on + %(answer_days)s
+      when status = 'sent' then sent_on + coalesce(answer_days, 0)
       when status in ('approved', 'partly_approved') then planned_on + 36500
-      else planned_on - %(answer_days)s
+      else planned_on - coalesce(answer_days, 0)
     end as due
   from open_request
 )
 """
 
 ROWS = """
-select w.*, coalesce(k.name, w.treatment) as treatment_name, o.name as owner, i.missing, i.unclear, i.not_met, i.to_confirm, i.with_doctor
+select w.*, o.name as owner, i.missing, i.unclear, i.not_met, i.to_confirm, i.with_doctor
 from (
   select * from work
   where (%(view)s = 'all' or view = %(view)s)
@@ -60,7 +60,6 @@ from (
   order by due, id limit %(limit)s
 ) w
 left join app_user o on o.id = w.assigned_to
-left join checklist k on k.treatment = w.treatment and k.region = w.region
 cross join lateral (
   select
     count(*) filter (where r.status = 'missing' and not asked) as missing,
@@ -112,8 +111,6 @@ def find_work(
         "owner": owner,
         "name": f"%{escape_like(search)}%" if search else None,
         "born": read_date(search) if search else None,
-        "answer_days": ANSWER_DAYS,
-        "remind_after": REMIND_AFTER,
         "after_due": after[0] if after else None,
         "after_id": after[1] if after else None,
         "limit": PAGE + 1,

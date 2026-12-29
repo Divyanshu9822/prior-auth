@@ -15,14 +15,16 @@ BOTOX = Path(__file__).parent / "botox_chronic_migraine.json"
 POLICY_TEXT = "Medicare's own text is not copied here. Read it at the address above."
 
 
-def add_botox(conn: Connection[DictRow], *, written_by: UUID, approved_by: UUID) -> UUID:
+def add_botox(
+    conn: Connection[DictRow], *, clinic: UUID, written_by: UUID, approved_by: UUID
+) -> UUID:
     """Adds the first approved version and returns its id."""
     source: dict[str, Any] = json.loads(BOTOX.read_text())
     policy = source["policy"]
     policy_id, policy_version, checklist, version = (uuid4() for _ in range(4))
     conn.execute(
-        "insert into policy (id, code, title, region) values (%s, %s, %s, %s)",
-        [policy_id, policy["code"], policy["title"], source["region"]],
+        "insert into policy (id, clinic_id, code, title, region) values (%s, %s, %s, %s, %s)",
+        [policy_id, clinic, policy["code"], policy["title"], source["region"]],
     )
     conn.execute(
         """insert into policy_version
@@ -34,12 +36,18 @@ def add_botox(conn: Connection[DictRow], *, written_by: UUID, approved_by: UUID)
         ],
     )  # fmt: skip
     conn.execute(
-        "insert into checklist (id, treatment, region, name) values (%s, %s, %s, %s)",
-        [checklist, source["treatment"], source["region"], source["name"]],
-    )
+        """insert into checklist (id, clinic_id, treatment, region, name, payer, policy_id)
+           values (%s, %s, %s, %s, %s, %s, %s)""",
+        [
+            checklist, clinic, source["treatment"], source["region"], source["name"],
+            source["payer"], policy_id,
+        ],
+    )  # fmt: skip
     conn.execute(
-        "insert into checklist_version (id, checklist_id, number, created_by) values (%s, %s, 1, %s)",
-        [version, checklist, written_by],
+        """insert into checklist_version
+             (id, checklist_id, clinic_id, number, answer_days, approval_days, created_by)
+           values (%s, %s, %s, 1, %s, %s, %s)""",
+        [version, checklist, clinic, source["answer_days"], source["approval_days"], written_by],
     )
     conn.cursor().executemany(
         """insert into checklist_item (version_id, item_key, position, wording, applies_to, rule,

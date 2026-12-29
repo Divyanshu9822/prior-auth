@@ -11,7 +11,8 @@ create table instance (
 create table clinic (
   id uuid primary key default uuidv7(),
   name text not null,
-  time_zone text not null default 'America/New_York'
+  time_zone text not null default 'America/New_York',
+  remind_after_days int not null default 2 check (remind_after_days between 1 and 30)
 );
 
 -- Days the clinic is closed, so reminders count working days only.
@@ -63,13 +64,16 @@ create table password_link (
 );
 create index on password_link (user_id, created_at);
 
--- Policies and checklists, shared by all clinics. Approved versions never change.
+-- Policies and checklists, written by each clinic's own staff. Approved versions never change.
 
 create table policy (
   id uuid primary key default uuidv7(),
-  code text not null unique,
+  clinic_id uuid not null references clinic,
+  code text not null,
   title text not null,
-  region text not null
+  region text not null,
+  unique (clinic_id, code),
+  unique (id, clinic_id)
 );
 
 create table policy_version (
@@ -79,7 +83,7 @@ create table policy_version (
   effective_from date not null,
   content text not null,
   content_sha256 bytea not null,
-  source_url text not null,
+  source_url text not null check (source_url ~ '^https://'),
   fetched_at timestamptz not null default now(),
   unique (policy_id, content_sha256)
 );
@@ -95,27 +99,41 @@ create table policy_check (
 
 create table checklist (
   id uuid primary key default uuidv7(),
+  clinic_id uuid not null references clinic,
   treatment text not null,
   region text not null,
   name text not null,
-  unique (treatment, region)
+  payer text not null,
+  policy_id uuid not null,
+  unique (clinic_id, treatment, region),
+  unique (id, clinic_id),
+  foreign key (policy_id, clinic_id) references policy (id, clinic_id)
 );
 
 create table checklist_version (
   id uuid primary key default uuidv7(),
-  checklist_id uuid not null references checklist,
+  checklist_id uuid not null,
+  clinic_id uuid not null,
   number int not null,
+  answer_days int not null check (answer_days between 1 and 365),
+  approval_days int not null check (approval_days between 1 and 3650),
   based_on_id uuid references checklist_version,
   state text not null default 'draft' check (state in ('draft', 'in_review', 'approved')),
   effective_from date,
   created_by uuid not null references app_user,
   approved_by uuid references app_user,
   approved_at timestamptz,
+  editors uuid[] not null default '{}',
+  foreign key (checklist_id, clinic_id) references checklist (id, clinic_id),
+  unique (id, clinic_id),
   unique (checklist_id, number),
   check (approved_by <> created_by),
   check (state <> 'approved' or (approved_by is not null and approved_at is not null and effective_from is not null))
 );
 create unique index on checklist_version (checklist_id, effective_from) where state = 'approved';
+create unique index one_open_draft on checklist_version (checklist_id) where state <> 'approved';
+
+-- answer_days: how long the payer has to answer. approval_days: how long an approval lasts, counting the day it was given.
 
 create table checklist_item (
   id uuid primary key default uuidv7(),
@@ -177,7 +195,7 @@ create table request (
   approval_needed text not null default 'unknown' check (approval_needed in ('yes', 'no', 'unknown')),
   approval_reason text,
   status text not null default 'new' check (status in ('new', 'searching', 'needs_review', 'waiting_for_doctor', 'ready', 'sent', 'approved', 'partly_approved', 'not_approved', 'rejected', 'closed')),
-  checklist_version_id uuid references checklist_version,
+  checklist_version_id uuid,
   previous_request_id uuid,
   assigned_to uuid,
   version int not null default 1,
@@ -185,6 +203,7 @@ create table request (
   unique (id, clinic_id),
   unique (id, patient_id, clinic_id),
   unique (id, checklist_version_id),
+  foreign key (checklist_version_id, clinic_id) references checklist_version (id, clinic_id),
   foreign key (patient_id, clinic_id) references patient (id, clinic_id),
   foreign key (previous_request_id, patient_id, clinic_id) references request (id, patient_id, clinic_id),
   foreign key (assigned_to, clinic_id) references app_user (id, clinic_id)
@@ -422,7 +441,7 @@ create table decision (
   outcome text not null check (outcome in ('approved', 'partly_approved', 'not_approved', 'rejected')),
   tracking_number text,
   decided_on date not null,
-  last_valid_day date generated always as (case when outcome in ('approved', 'partly_approved') then decided_on + 119 end) stored,
+  last_valid_day date,
   reasons text,
   recorded_by uuid not null,
   check (outcome = 'rejected' or tracking_number is not null),

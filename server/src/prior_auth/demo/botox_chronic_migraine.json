@@ -2,6 +2,9 @@
   "treatment": "botox_chronic_migraine",
   "name": "Botox for chronic migraine",
   "region": "J15",
+  "payer": "Medicare",
+  "answer_days": 7,
+  "approval_days": 120,
   "policy": {
     "code": "L39857",
     "title": "Botulinum Toxin Injections",

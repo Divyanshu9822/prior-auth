@@ -33,3 +33,19 @@ begin
   return new;
 end $$;
 create trigger only_checked_pages before insert or update on proof for each row execute function only_checked_pages();
+
+create trigger fixed_limits before update on checklist_version for each row
+  when (old.state <> 'draft' and (old.answer_days, old.approval_days) is distinct from (new.answer_days, new.approval_days)) execute function refuse_change();
+
+-- How long an approval lasts comes from the checklist the request was made with, never from the person recording it.
+create function set_last_valid_day() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  new.last_valid_day := null;
+  if new.outcome in ('approved', 'partly_approved') then
+    select new.decided_on + v.approval_days - 1 into new.last_valid_day
+      from request r join checklist_version v on v.id = r.checklist_version_id where r.id = new.request_id;
+    if new.last_valid_day is null then raise exception 'the request has no checklist' using errcode = 'restrict_violation'; end if;
+  end if;
+  return new;
+end $$;
+create trigger set_last_valid_day before insert or update on decision for each row execute function set_last_valid_day();

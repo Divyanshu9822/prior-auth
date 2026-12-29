@@ -255,24 +255,46 @@ create policy reader on job to app_reader using (kind = 'read_document');
 create policy retention on job to app_retention using (clinic_id = (select job_clinic()));
 grant select on ai_run to app_worker;
 
--- Checklists. Everyone signed in can read. Specialists and managers draft, a manager who did not write it approves,
--- and the worker adds policies and suggestions.
+-- Checklists of the person's own clinic. Everyone signed in can read. Specialists and managers draft, a manager who did
+-- not write any of it approves, and the worker adds policies and suggestions.
 
 grant select on policy, policy_version, policy_check, checklist, checklist_version, checklist_item, checklist_suggestion to app_api, app_worker;
-grant insert on policy_version, policy_check to app_worker;
-grant insert on checklist_version, checklist_item, checklist_suggestion to app_api, app_worker;
-grant update (state, effective_from, approved_by, approved_at) on checklist_version to app_api;
+grant insert on policy_check to app_worker;
+grant insert on policy_version to app_api, app_worker;
+grant insert on policy, checklist to app_api;
+grant insert on checklist_suggestion to app_api, app_worker;
+grant insert on checklist_version, checklist_item to app_api;
+grant update (state, effective_from, approved_by, approved_at, answer_days, approval_days) on checklist_version to app_api;
 grant update (wording, position, applies_to, rule, policy_version_id, policy_quote, retired) on checklist_item to app_api;
 grant update (state, final_wording, decided_by, decided_at) on checklist_suggestion to app_api;
 alter table checklist_version enable row level security;
 alter table checklist_item enable row level security;
 alter table checklist_suggestion enable row level security;
-create policy signed_in_read on checklist_version for select to app_api using ((select my_clinic()) is not null);
-create policy signed_in_read on checklist_item for select to app_api using ((select my_clinic()) is not null);
-create policy signed_in_read on checklist_suggestion for select to app_api using ((select my_clinic()) is not null);
-create policy editor_add on checklist_version for insert to app_api with check ((select i_am('specialist', 'manager')) and state = 'draft' and created_by = (select my_id()));
-create policy editor_send on checklist_version for update to app_api using ((select i_am('specialist', 'manager')) and state = 'draft') with check ((select i_am('specialist', 'manager')) and state in ('draft', 'in_review'));
-create policy approver_decide on checklist_version for update to app_api using ((select i_am('manager')) and state = 'in_review')
+alter table policy enable row level security;
+alter table policy_version enable row level security;
+alter table policy_check enable row level security;
+alter table checklist enable row level security;
+do $$
+declare t text;
+begin
+  foreach t in array array['policy', 'checklist', 'checklist_version'] loop
+    execute format('create policy signed_in_read on %I for select to app_api using (clinic_id = (select my_clinic()))', t);
+    execute format('create policy worker_read on %I for select to app_worker using (clinic_id = (select job_clinic()))', t);
+  end loop;
+end $$;
+-- These follow the table they belong to, which shows only the person's own clinic.
+create policy own_clinic on policy_version for select to app_api, app_worker using (policy_id in (select id from policy));
+create policy own_clinic on policy_check for select to app_api, app_worker using (policy_id in (select id from policy));
+create policy own_clinic on checklist_item for select to app_api, app_worker using (version_id in (select id from checklist_version));
+create policy own_clinic on checklist_suggestion for select to app_api, app_worker using (draft_version_id in (select id from checklist_version));
+create policy worker_add on policy_version for insert to app_worker with check (policy_id in (select id from policy));
+create policy worker_add on policy_check for insert to app_worker with check (policy_id in (select id from policy));
+create policy editor_add on policy for insert to app_api with check (clinic_id = (select my_clinic()) and (select i_am('specialist', 'manager')));
+create policy editor_add on policy_version for insert to app_api with check ((select i_am('specialist', 'manager')) and policy_id in (select id from policy));
+create policy editor_add on checklist for insert to app_api with check (clinic_id = (select my_clinic()) and (select i_am('specialist', 'manager')));
+create policy editor_add on checklist_version for insert to app_api with check (clinic_id = (select my_clinic()) and (select i_am('specialist', 'manager')) and state = 'draft' and created_by = (select my_id()));
+create policy editor_send on checklist_version for update to app_api using (clinic_id = (select my_clinic()) and (select i_am('specialist', 'manager')) and state = 'draft') with check ((select i_am('specialist', 'manager')) and state in ('draft', 'in_review'));
+create policy approver_decide on checklist_version for update to app_api using (clinic_id = (select my_clinic()) and (select i_am('manager')) and state = 'in_review')
   with check ((select i_am('manager')) and (state = 'draft' or (state = 'approved' and approved_by = (select my_id()))));
 
 -- A version must be sent for review before approval, and nobody approves wording they wrote.
@@ -281,7 +303,10 @@ begin
   if new.state = 'approved' and old.state = 'draft' then
     raise exception 'send the checklist for review first' using errcode = 'restrict_violation';
   end if;
-  if new.state = 'approved' and exists (select from checklist_item where version_id = new.id and new.approved_by = any (editors)) then
+  if new.state <> 'draft' and not exists (select from checklist_item where version_id = new.id and not retired) then
+    raise exception 'the checklist has no rules yet' using errcode = 'restrict_violation';
+  end if;
+  if new.state = 'approved' and (new.approved_by = any (new.editors) or exists (select from checklist_item where version_id = new.id and new.approved_by = any (editors))) then
     raise exception 'someone else must approve wording you wrote' using errcode = 'check_violation';
   end if;
   return new;
@@ -296,15 +321,15 @@ begin
   return new;
 end $$;
 create trigger remember_editor before insert or update on checklist_item for each row execute function remember_editor();
+create trigger remember_editor before update of answer_days, approval_days on checklist_version for each row execute function remember_editor();
 
-create policy editor_add on checklist_item for insert to app_api with check ((select i_am('specialist', 'manager')));
-create policy editor_change on checklist_item for update to app_api using ((select i_am('specialist', 'manager')));
-create policy editor_add on checklist_suggestion for insert to app_api with check ((select i_am('specialist', 'manager')) and made_by = 'person');
-create policy editor_change on checklist_suggestion for update to app_api using ((select i_am('specialist', 'manager'))) with check (decided_by = (select my_id()));
-create policy worker_read on checklist_version for select to app_worker using (true);
-create policy worker_read on checklist_item for select to app_worker using (true);
-create policy worker_read on checklist_suggestion for select to app_worker using (true);
-create policy worker_add on checklist_suggestion for insert to app_worker with check (made_by = 'ai' and state = 'open');
+create policy editor_add on checklist_item for insert to app_api with check ((select i_am('specialist', 'manager'))
+  and version_id in (select id from checklist_version) and policy_version_id in (select id from policy_version));
+create policy editor_change on checklist_item for update to app_api using ((select i_am('specialist', 'manager')) and version_id in (select id from checklist_version))
+  with check (policy_version_id in (select id from policy_version));
+create policy editor_add on checklist_suggestion for insert to app_api with check ((select i_am('specialist', 'manager')) and made_by = 'person' and draft_version_id in (select id from checklist_version));
+create policy editor_change on checklist_suggestion for update to app_api using ((select i_am('specialist', 'manager')) and draft_version_id in (select id from checklist_version)) with check (decided_by = (select my_id()));
+create policy worker_add on checklist_suggestion for insert to app_worker with check (made_by = 'ai' and state = 'open' and draft_version_id in (select id from checklist_version));
 
 
 -- People. An administrator can add and switch off accounts, but can never set or read a password.
@@ -392,7 +417,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['patient', 'request', 'stored_file', 'document', 'document_page', 'item_result', 'proof', 'doctor_question', 'doctor_question_item', 'package', 'submission', 'decision', 'closed_day',
-    'checklist_version', 'checklist_item', 'checklist_suggestion', 'policy_version', 'policy_check', 'job', 'ai_run', 'app_user', 'user_role'] loop
+    'checklist_version', 'checklist_item', 'checklist_suggestion', 'policy', 'policy_version', 'policy_check', 'checklist', 'job', 'ai_run', 'app_user', 'user_role'] loop
     execute format('create constraint trigger recorded after insert or update or delete on %I deferrable initially deferred
       for each row when (starts_with(current_user, ''app_'')) execute function must_be_recorded()', t);
   end loop;

@@ -50,7 +50,10 @@ class DemoClinic:
         self.clinic = add_clinic(self.conn, CLINIC, "America/New_York")
         self._add_staff()
         self.version = add_botox(
-            self.conn, written_by=self.staff["Marcus Demo"], approved_by=self.staff["Elena Demo"]
+            self.conn,
+            clinic=self.clinic,
+            written_by=self.staff["Marcus Demo"],
+            approved_by=self.staff["Elena Demo"],
         )
         self.items = self.conn.execute(
             "select id, item_key, applies_to from checklist_item where version_id = %s",
