@@ -40,17 +40,19 @@ function DraftActions({ version, onChanged }: Props) {
   const empty = version.rules.every((rule) => rule.retired);
 
   return (
-    <form className="stack" onSubmit={(event) => void submit(event)}>
-      {problem && <Notice tone="bad">{problem}</Notice>}
-      <div className="actions">
-        <button className="btn main" disabled={busy || empty}>
-          Send for approval
-        </button>
-        <button className="btn" type="button" onClick={() => setEditing(true)}>
-          Change time limits
-        </button>
-        {empty && <span className="soft">Add at least one rule first.</span>}
-      </div>
+    <>
+      <form className="stack" onSubmit={(event) => void submit(event)}>
+        {problem && <Notice tone="bad">{problem}</Notice>}
+        <div className="actions">
+          <button className="btn main" disabled={busy || empty}>
+            Send for approval
+          </button>
+          <button className="btn" type="button" onClick={() => setEditing(true)}>
+            Change time limits
+          </button>
+          {empty && <span className="soft">Add at least one rule first.</span>}
+        </div>
+      </form>
       {editing && (
         <FormDialog
           title="Time limits"
@@ -64,7 +66,7 @@ function DraftActions({ version, onChanged }: Props) {
           <LimitFields answer={version.answer_days} approval={version.approval_days} />
         </FormDialog>
       )}
-    </form>
+    </>
   );
 }
 
@@ -78,16 +80,18 @@ function ReviewActions({ version, onChanged }: Props) {
   });
 
   return (
-    <form className="stack" onSubmit={(event) => void submit(event)}>
-      {problem && <Notice tone="bad">{problem}</Notice>}
-      <div className="actions">
-        <button className="btn main" type="button" onClick={() => setApproving(true)}>
-          Approve version {version.number}
-        </button>
-        <button className="btn" disabled={busy}>
-          Send back
-        </button>
-      </div>
+    <>
+      <form className="stack" onSubmit={(event) => void submit(event)}>
+        {problem && <Notice tone="bad">{problem}</Notice>}
+        <div className="actions">
+          <button className="btn main" type="button" onClick={() => setApproving(true)}>
+            Approve version {version.number}
+          </button>
+          <button className="btn" disabled={busy}>
+            Send back
+          </button>
+        </div>
+      </form>
       {approving && (
         <FormDialog
           title={`Approve version ${version.number}`}
@@ -102,6 +106,6 @@ function ReviewActions({ version, onChanged }: Props) {
           <Field name="effective_from" label="In use from" type="date" defaultValue={today} />
         </FormDialog>
       )}
-    </form>
+    </>
   );
 }

@@ -33,20 +33,29 @@ test("a new treatment goes from draft to use with two people", async ({ page }) 
   await page.getByRole("button", { name: "Save rule" }).click();
   await expect(page.getByRole("cell", { name: /Back pain for 3 months/ }).first()).toBeVisible();
   await expectAccessible(page);
+  await page.getByRole("button", { name: "Change time limits" }).click();
+  await page.getByLabel("Days an approval lasts").fill("90");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText(/an approval lasts 90 days/)).toBeVisible();
   await page.getByRole("button", { name: "Send for approval" }).click();
   await expect(page.getByText("Waiting for a manager to approve it.")).toBeVisible();
   await signOut(page);
   await signIn(page, "Marcus Demo");
   await page.getByRole("link", { name: "Checklists" }).click();
   await page.getByRole("link", { name }).click();
+  const calls: string[] = [];
+  page.on("request", (call) => {
+    if (call.method() === "POST") calls.push(call.url().split("/").at(-1) ?? "");
+  });
   await page.getByRole("button", { name: "Approve version 1" }).click();
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(page.getByText(/approved by Marcus Demo/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Add a rule" })).toHaveCount(0);
+  expect(calls).toEqual(["approve"]);
 });
 
 test("a policy change makes a new version and keeps the old one", async ({ page }) => {
-  await signIn(page, "Elena Demo");
+  await signIn(page, "Marcus Demo");
   await page.getByRole("link", { name: "Checklists" }).click();
   await page.getByRole("link", { name: "Botox for chronic migraine" }).click();
   await page.getByRole("button", { name: "Start a new version" }).click();

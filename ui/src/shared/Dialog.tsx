@@ -24,7 +24,14 @@ export function Dialog({ title, button, busy, problem, children, onSubmit, onClo
 
   return (
     <dialog ref={box} aria-labelledby="dialog-title" onCancel={onClose}>
-      <form className="stack" onSubmit={(event) => void onSubmit(event)}>
+      <form
+        className="stack"
+        onSubmit={(event) => {
+          // A form around the window must not be sent too.
+          event.stopPropagation();
+          void onSubmit(event);
+        }}
+      >
         <h2 id="dialog-title">{title}</h2>
         {problem && <Notice tone="bad">{problem}</Notice>}
         {children}
