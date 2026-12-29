@@ -60,8 +60,8 @@ function Row({ row }: { row: WorkItem }) {
           {showDay(row.born)}, MRN {row.mrn}
         </div>
       </td>
-      <td className="when">
-        Botox
+      <td>
+        {row.treatment_name}
         <div className="soft small">
           {row.round === "repeat" ? "Repeat treatment" : "First treatment"}
           {row.is_retry && ", sent before"}

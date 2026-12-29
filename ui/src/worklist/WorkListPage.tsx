@@ -66,6 +66,7 @@ export function WorkListPage() {
               <label className="tick">
                 <input
                   type="checkbox"
+                  name="mine"
                   checked={mine}
                   onChange={(event) => setMine(event.target.checked)}
                 />

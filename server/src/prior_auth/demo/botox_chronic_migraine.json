@@ -1,5 +1,6 @@
 {
   "treatment": "botox_chronic_migraine",
+  "name": "Botox for chronic migraine",
   "region": "J15",
   "policy": {
     "code": "L39857",

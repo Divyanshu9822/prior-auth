@@ -15,7 +15,7 @@ REMIND_AFTER = 2  # working days
 # status is how far a request got. The view adds what matters today: a late approval or a due reminder.
 OPEN = """
 with open_request as (
-  select r.id, r.status, r.round, r.planned_on, r.assigned_to, r.version,
+  select r.id, r.status, r.treatment, r.region, r.round, r.planned_on, r.assigned_to, r.version,
     r.previous_request_id is not null as is_retry,
     p.name, p.born, p.mrn, s.sent_on, d.last_valid_day,
     r.status in ('approved', 'partly_approved') and r.planned_on > d.last_valid_day as ends_too_early,
@@ -52,7 +52,7 @@ with open_request as (
 """
 
 ROWS = """
-select w.*, o.name as owner, i.missing, i.unclear, i.not_met, i.to_confirm, i.with_doctor
+select w.*, coalesce(k.name, w.treatment) as treatment_name, o.name as owner, i.missing, i.unclear, i.not_met, i.to_confirm, i.with_doctor
 from (
   select * from work
   where (%(view)s = 'all' or view = %(view)s)
@@ -60,6 +60,7 @@ from (
   order by due, id limit %(limit)s
 ) w
 left join app_user o on o.id = w.assigned_to
+left join checklist k on k.treatment = w.treatment and k.region = w.region
 cross join lateral (
   select
     count(*) filter (where r.status = 'missing' and not asked) as missing,

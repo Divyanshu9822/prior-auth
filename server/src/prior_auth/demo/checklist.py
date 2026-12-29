@@ -1,4 +1,4 @@
-"""Checklists that come with the app, written in our own words from Medicare's public policy."""
+"""The demo's checklist, written in our own words from Medicare's public policy."""
 
 import hashlib
 import json
@@ -34,8 +34,8 @@ def add_botox(conn: Connection[DictRow], *, written_by: UUID, approved_by: UUID)
         ],
     )  # fmt: skip
     conn.execute(
-        "insert into checklist (id, treatment, region) values (%s, %s, %s)",
-        [checklist, source["treatment"], source["region"]],
+        "insert into checklist (id, treatment, region, name) values (%s, %s, %s, %s)",
+        [checklist, source["treatment"], source["region"], source["name"]],
     )
     conn.execute(
         "insert into checklist_version (id, checklist_id, number, created_by) values (%s, %s, 1, %s)",

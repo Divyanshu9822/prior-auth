@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Notice } from "../shared/Notice";
+import { usePerson } from "../shared/session";
 import { useSubmit } from "../shared/useSubmit";
 
 interface Props {
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export function ConfirmDialog({ title, button, children, onConfirm, onClose }: Props) {
+  const me = usePerson();
   const box = useRef<HTMLDialogElement>(null);
   const [password, setPassword] = useState("");
   const { busy, problem, submit } = useSubmit(async () => {
@@ -37,6 +39,7 @@ export function ConfirmDialog({ title, button, children, onConfirm, onClose }: P
         <h2 id="confirm-title">{title}</h2>
         {children}
         {problem && <Notice tone="bad">{problem}</Notice>}
+        <input type="hidden" autoComplete="username" value={me.email} readOnly />
         <div className="field">
           <label htmlFor="confirm-password">Your password</label>
           <input

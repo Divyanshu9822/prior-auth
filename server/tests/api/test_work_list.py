@@ -36,6 +36,7 @@ def test_what_is_open(signed_in: SignIn) -> None:
     assert (mary["missing"], mary["to_confirm"]) == (1, 14)
     assert (susan["with_doctor"], susan["to_confirm"], susan["remind"]) == (1, 0, True)
     assert james["unclear"] == 15
+    assert james["treatment_name"] == "Botox for chronic migraine"
 
 
 @pytest.mark.parametrize("text", ["mary", "DEMO-32", "1951-08-22", "8/22/1951"])

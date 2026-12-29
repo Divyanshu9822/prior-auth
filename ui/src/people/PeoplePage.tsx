@@ -126,6 +126,7 @@ export function PeoplePage() {
                       <td key={role}>
                         <input
                           type="checkbox"
+                          name={`${person.id}-${role}`}
                           aria-label={`${person.name}: ${ROLES[role]}`}
                           disabled={person.id === me.id || clashes(role, held)}
                           checked={held.includes(role)}

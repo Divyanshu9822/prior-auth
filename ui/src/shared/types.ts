@@ -49,6 +49,7 @@ export interface WorkItem {
   born: string;
   mrn: string;
   status: Status;
+  treatment_name: string;
   round: "first" | "repeat";
   is_retry: boolean;
   planned_on: string | null;

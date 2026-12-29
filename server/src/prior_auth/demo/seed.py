@@ -11,9 +11,9 @@ from psycopg.rows import DictRow, dict_row
 
 from prior_auth.access.passwords import hash_password
 from prior_auth.audit.chain import FIELDS, FIRST, Entry, seal
-from prior_auth.checklists.builtin import add_botox
 from prior_auth.clinics.setup import add_clinic
 from prior_auth.config import Settings
+from prior_auth.demo.checklist import add_botox
 from prior_auth.demo.patients import PATIENTS, DemoPatient
 from prior_auth.demo.pdf import one_page
 from prior_auth.demo.people import CLINIC, DEMO_PASSWORD, PEOPLE

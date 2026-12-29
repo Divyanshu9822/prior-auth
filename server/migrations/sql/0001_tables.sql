@@ -97,6 +97,7 @@ create table checklist (
   id uuid primary key default uuidv7(),
   treatment text not null,
   region text not null,
+  name text not null,
   unique (treatment, region)
 );
 
