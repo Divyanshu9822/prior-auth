@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from prior_auth.api.context import Person, Shared, needs, note
 from prior_auth.db import acting_as
+from prior_auth.requests.overview import overview
 from prior_auth.requests.worklist import find_work
 
 router = APIRouter(tags=["requests"])
@@ -46,6 +47,14 @@ def search(wanted: Search, shared: Shared, person: Staff) -> dict[str, Any]:
             after=(wanted.after.due, wanted.after.id) if wanted.after else None,
         )
         note(conn, shared, person, "access", "patients_searched" if text else "work_list_viewed")
+    return found
+
+
+@router.get("/overview")
+def show_overview(shared: Shared, manager: Manager) -> dict[str, Any]:
+    with acting_as(shared.pool, manager.id) as conn:
+        found = overview(conn, manager.today)
+        note(conn, shared, manager, "access", "overview_viewed")
     return found
 
 

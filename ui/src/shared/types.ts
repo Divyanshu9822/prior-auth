@@ -153,3 +153,10 @@ export interface LibraryItem {
   checklist_id: string | null;
   newer: boolean;
 }
+
+export interface Overview {
+  figures: { todo: number; waiting: number; due_soon: number; ends_too_early: number };
+  weeks: { week: string; approved: number; not_yet: number }[];
+  people: { id: string; name: string; todo: number; waiting: number; due_soon: number }[];
+  next: WorkItem[];
+}

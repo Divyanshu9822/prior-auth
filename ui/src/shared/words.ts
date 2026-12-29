@@ -47,6 +47,7 @@ const ACTIONS: Record<string, Words> = {
   checklist_filled: () => "Searched the record and filled the checklist",
   question_copied: () => "Copied a question for the doctor",
   assigned: (_, who) => `Assigned the request${to(who)}`,
+  overview_viewed: () => "Opened the overview",
   checklist_added: (_, name) => `Added a treatment${to(name)}`,
   library_used: (_, name) => `Started from a ready-made checklist${to(name)}`,
   library_update_started: (_, name) => `Started a draft from a library update${to(name)}`,

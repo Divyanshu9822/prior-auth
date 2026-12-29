@@ -1,5 +1,6 @@
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 
 import { api, messageOf } from "../shared/api";
 import { Notice } from "../shared/Notice";
@@ -19,8 +20,9 @@ export function WorkListPage() {
   const person = usePerson();
   const { text, setText } = useSearch();
   const canOwn = hasRole(person, "specialist");
-  const [view, setView] = useState<View>("todo");
-  const [mine, setMine] = useState(canOwn);
+  const [params, setParams] = useSearchParams();
+  const view = VIEWS.find(([id]) => id === params.get("view"))?.[0] ?? "todo";
+  const [mine, setMine] = useState(canOwn && !params.has("view"));
 
   // A search looks through everyone's requests, whatever tab is open.
   const wanted = text ? { view: "all", mine: false, text } : { view, mine };
@@ -55,7 +57,11 @@ export function WorkListPage() {
         <>
           <div className="views" role="group" aria-label="Views">
             {VIEWS.map(([id, name]) => (
-              <button key={id} aria-pressed={view === id} onClick={() => setView(id)}>
+              <button
+                key={id}
+                aria-pressed={view === id}
+                onClick={() => setParams({ view: id }, { replace: true })}
+              >
                 {name} <span className="num">{id === "all" ? total : counts?.[id]}</span>
               </button>
             ))}

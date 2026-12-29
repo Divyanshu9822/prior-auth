@@ -23,6 +23,7 @@ test("finding a patient never puts a name in the address", async ({ page }) => {
 
 test("a manager gives a request to someone else", async ({ page }) => {
   await signIn(page, "Marcus Demo");
+  await page.getByRole("link", { name: "Work list" }).click();
   await page.getByRole("button", { name: /^All/ }).click();
   const owner = page.getByLabel("Owner of Mary Sample");
   await owner.selectOption({ label: "Dana Demo" });
@@ -37,11 +38,17 @@ for (const width of [390, 768, 1280]) {
   test(`fits a ${width} pixel screen`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await signIn(page, "Marcus Demo");
-    await expect(page.getByRole("table")).toBeVisible();
-    const wide = await page.evaluate(() => {
-      const main = document.querySelector("main");
-      return main ? main.scrollWidth - main.clientWidth : -1;
-    });
-    expect(wide).toBe(0);
+    for (const [name, table] of [
+      ["Overview", "Next to send"],
+      ["Work list", "Requests"],
+    ] as const) {
+      await page.getByRole("link", { name }).click();
+      await expect(page.getByRole("region", { name: table })).toBeVisible();
+      const wide = await page.evaluate(() => {
+        const main = document.querySelector("main");
+        return main ? main.scrollWidth - main.clientWidth : -1;
+      });
+      expect(wide).toBe(0);
+    }
   });
 }

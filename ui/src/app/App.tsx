@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router";
 
 import { ActivityPage } from "../activity/ActivityPage";
+import { OverviewPage } from "../overview/OverviewPage";
 import { PeoplePage } from "../people/PeoplePage";
 import { ChecklistPage } from "../checklists/ChecklistPage";
 import { ChecklistsPage } from "../checklists/ChecklistsPage";
@@ -46,11 +47,13 @@ function Inside() {
   const { person } = useSession();
   if (!person) return null;
   const staff = hasRole(person, "specialist", "manager");
-  const home = staff ? "/work" : "/people";
+  const manager = hasRole(person, "manager");
+  const home = manager ? "/overview" : staff ? "/work" : "/people";
   return (
     <SearchProvider>
       <Shell>
         <Routes>
+          {manager && <Route path="/overview" element={<OverviewPage />} />}
           {staff && <Route path="/work" element={<WorkListPage />} />}
           {hasRole(person, "manager", "administrator") && (
             <Route path="/activity" element={<ActivityPage />} />
