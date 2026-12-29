@@ -22,6 +22,7 @@ services:
     extends: { file: compose.yaml, service: web }
   mail:
     extends: { file: compose.yaml, service: mail }
+    environment: { MP_UI_AUTH_FILE: "" }
 
 networks:
   inside: { internal: true }
@@ -30,5 +31,6 @@ networks:
 volumes:
   owner-keys:
   app-keys:
+  mail-keys:
   db:
   files:

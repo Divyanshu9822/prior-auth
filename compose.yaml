@@ -23,7 +23,7 @@ services:
     user: root
     cap_add: [CHOWN]
     network_mode: none
-    volumes: [owner-keys:/keys/owner, app-keys:/keys/app]
+    volumes: [owner-keys:/keys/owner, app-keys:/keys/app, mail-keys:/keys/mail]
 
   db:
     <<: *locked-down
@@ -82,6 +82,7 @@ services:
       start_interval: 1s
 
   # Catches every email so none leaves this computer. Read them at http://localhost:8025.
+  # Its login stops others on this computer from opening someone's password link.
   mail:
     <<: *locked-down
     image: axllent/mailpit:v1.35
@@ -89,8 +90,12 @@ services:
     environment:
       MP_DISABLE_VERSION_CHECK: "true"
       MP_MAX_MESSAGES: 200
+      MP_UI_AUTH_FILE: /keys/mail/login
       MP_ALLOWED_HOSTS: localhost,127.0.0.1
     tmpfs: [/tmp]
+    volumes: [mail-keys:/keys/mail:ro]
+    depends_on:
+      keys: { condition: service_completed_successfully }
     ports: ["127.0.0.1:${MAIL_PORT:-8025}:8025"]
     networks: [inside, outside]
     restart: unless-stopped
@@ -103,5 +108,6 @@ networks:
 volumes:
   owner-keys:
   app-keys:
+  mail-keys:
   db:
   files:
