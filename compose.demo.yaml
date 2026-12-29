@@ -14,7 +14,7 @@ services:
     extends: { file: compose.yaml, service: migrate }
     environment: *demo
     command: sh -c "prior-auth migrate && prior-auth load-demo"
-    volumes: [files:/data/files]
+    volumes: [files:/data/files, "./library:/library:ro"]
   api:
     extends: { file: compose.yaml, service: api }
     environment: *demo

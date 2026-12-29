@@ -1,47 +1,36 @@
 """Treatments and their checklists. Staff write them on screen, and a second person approves.
 An approved version never changes. A new draft starts as a copy of the newest one."""
 
-import hashlib
-import re
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import date
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
-from psycopg.errors import CheckViolation, InsufficientPrivilege, RestrictViolation, UniqueViolation
+from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel
 
-from prior_auth.api.context import Person, Services, Shared, SignedIn, needs, note
-from prior_auth.db import Conn, acting_as
+from prior_auth.api.context import Person, Shared, SignedIn, needs
+from prior_auth.checklists.drafts import (
+    Limits,
+    Name,
+    PolicyVersion,
+    Sentence,
+    add_policy_version,
+    changing,
+    copy_newest,
+    log,
+    newest_policy,
+    open_version,
+    text,
+    treatment_key,
+)
+from prior_auth.db import acting_as
 
 router = APIRouter(tags=["checklists"])
 
 Editor = Annotated[Person, Depends(needs("specialist", "manager"))]
 Manager = Annotated[Person, Depends(needs("manager"))]
-
-BY_HAND = "Added by staff. The policy's own text was not copied."
-
-
-def text(longest: int) -> Any:
-    return StringConstraints(strip_whitespace=True, min_length=1, max_length=longest)
-
-
-Name = Annotated[str, text(120)]
-Sentence = Annotated[str, text(2000)]
-
-
-class PolicyVersion(BaseModel):
-    label: Annotated[str, text(40)]
-    effective_from: date
-    source_url: Annotated[str, Field(pattern=r"^https://[^\s]+$", max_length=500)]
-
-
-class Limits(BaseModel):
-    answer_days: Annotated[int, Field(ge=1, le=365)]
-    approval_days: Annotated[int, Field(ge=1, le=3650)]
 
 
 class NewChecklist(Limits):
@@ -73,64 +62,6 @@ class Approval(BaseModel):
     effective_from: date
 
 
-@contextmanager
-def changing(shared: Services, person: Person) -> Iterator[Conn]:
-    try:
-        with acting_as(shared.pool, person.id) as conn:
-            yield conn
-    except RestrictViolation:
-        raise HTTPException(
-            409, "This version can no longer be changed, or has no rules yet."
-        ) from None
-    except (CheckViolation, InsufficientPrivilege):
-        raise HTTPException(403, "Someone else must approve what you wrote.") from None
-
-
-def log(conn: Conn, shared: Services, person: Person, action: str, checklist: UUID) -> None:
-    note(
-        conn, shared, person, "checklist", action, target_kind="checklist", target_id=checklist
-    )  # fmt: skip
-
-
-def add_policy_version(conn: Conn, policy_id: UUID, new: PolicyVersion) -> UUID:
-    same = f"{new.label}\n{new.effective_from}\n{new.source_url}"
-    version = uuid4()
-    conn.execute(
-        """insert into policy_version
-             (id, policy_id, label, effective_from, content, content_sha256, source_url)
-           values (%s, %s, %s, %s, %s, %s, %s)""",
-        [
-            version, policy_id, new.label, new.effective_from, BY_HAND,
-            hashlib.sha256(same.encode()).digest(), new.source_url,
-        ],
-    )  # fmt: skip
-    return version
-
-
-def newest_policy(conn: Conn, checklist: UUID) -> UUID:
-    row = conn.execute(
-        """select v.id from policy_version v join checklist c on c.policy_id = v.policy_id
-           where c.id = %s order by v.fetched_at desc, v.id desc limit 1""",
-        [checklist],
-    ).fetchone()
-    assert row  # noqa: S101
-    found: UUID = row["id"]
-    return found
-
-
-def open_version(conn: Conn, version: UUID, *states: str) -> UUID:
-    """Returns the checklist, or explains why this version cannot be changed."""
-    row = conn.execute(
-        "select checklist_id, state from checklist_version where id = %s for update", [version]
-    ).fetchone()
-    if not row:
-        raise HTTPException(404, "This version cannot be changed.")
-    if row["state"] not in states:
-        raise HTTPException(409, "Someone already moved this version on. Refresh to see it.")
-    found: UUID = row["checklist_id"]
-    return found
-
-
 @router.get("/checklists")
 def list_checklists(shared: Shared, person: SignedIn) -> list[dict[str, Any]]:
     with acting_as(shared.pool, person.id) as conn:
@@ -154,7 +85,7 @@ def list_checklists(shared: Shared, person: SignedIn) -> list[dict[str, Any]]:
 @router.post("/checklists", status_code=201)
 def add_checklist(new: NewChecklist, shared: Shared, person: Editor) -> dict[str, UUID]:
     checklist, policy = uuid4(), uuid4()
-    treatment = re.sub(r"[^a-z0-9]+", "_", new.name.lower()).strip("_") or str(checklist)
+    treatment = treatment_key(new.name)
     try:
         with changing(shared, person) as conn:
             known = conn.execute(
@@ -213,7 +144,7 @@ def open_checklist(checklist_id: UUID, shared: Shared, person: SignedIn) -> dict
             {"me": person.id, "checklist": checklist_id},
         ).fetchall()
         rules = conn.execute(
-            """select i.id, i.version_id, i.wording, i.policy_quote, i.applies_to, i.retired,
+            """select i.id, i.version_id, i.item_key as key, i.wording, i.policy_quote, i.applies_to, i.retired,
                  pv.label as policy_label, pv.source_url
                from checklist_item i
                join policy_version pv on pv.id = i.policy_version_id
@@ -241,23 +172,7 @@ def start_draft(
                 raise HTTPException(404, "This checklist does not exist.")
             if new.policy:
                 add_policy_version(conn, checklist["policy_id"], new.policy)
-            conn.execute(
-                """insert into checklist_version
-                     (id, checklist_id, clinic_id, number, based_on_id, answer_days, approval_days, created_by)
-                   select %s, checklist_id, clinic_id, number + 1, id, answer_days, approval_days, %s
-                   from checklist_version where checklist_id = %s order by number desc limit 1""",
-                [draft, person.id, checklist_id],
-            )
-            conn.execute(
-                """insert into checklist_item
-                     (version_id, item_key, position, wording, applies_to, rule, policy_version_id,
-                      policy_quote, retired)
-                   select v.id, i.item_key, i.position, i.wording, i.applies_to, i.rule,
-                     i.policy_version_id, i.policy_quote, i.retired
-                   from checklist_version v join checklist_item i on i.version_id = v.based_on_id
-                   where v.id = %s""",
-                [draft],
-            )
+            copy_newest(conn, draft, checklist_id, person)
             log(conn, shared, person, "draft_started", checklist_id)
     except UniqueViolation:
         raise HTTPException(

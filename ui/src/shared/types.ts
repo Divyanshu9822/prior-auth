@@ -138,3 +138,17 @@ export interface Checklist {
   policy_title: string;
   versions: ChecklistVersion[];
 }
+
+export interface LibraryItem {
+  id: string;
+  name: string;
+  payer: string;
+  region: string;
+  covers: string;
+  edition: number;
+  policy_code: string;
+  rules: number;
+  /** The clinic's own checklist that started from this one. */
+  checklist_id: string | null;
+  newer: boolean;
+}

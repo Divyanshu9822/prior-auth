@@ -1,4 +1,4 @@
-"""The demo's checklist, written in our own words from Medicare's public policy."""
+"""The demo starts with the Botox checklist from the library, already approved."""
 
 import hashlib
 import json
@@ -11,15 +11,15 @@ from psycopg import Connection
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
-BOTOX = Path(__file__).parent / "botox_chronic_migraine.json"
+BOTOX = "medicare-j15-botox-chronic-migraine"
 POLICY_TEXT = "Medicare's own text is not copied here. Read it at the address above."
 
 
 def add_botox(
-    conn: Connection[DictRow], *, clinic: UUID, written_by: UUID, approved_by: UUID
+    conn: Connection[DictRow], library: Path, *, clinic: UUID, written_by: UUID, approved_by: UUID
 ) -> UUID:
     """Adds the first approved version and returns its id."""
-    source: dict[str, Any] = json.loads(BOTOX.read_text())
+    source: dict[str, Any] = json.loads((library / f"{BOTOX}.json").read_text())
     policy = source["policy"]
     policy_id, policy_version, checklist, version = (uuid4() for _ in range(4))
     conn.execute(
@@ -36,17 +36,17 @@ def add_botox(
         ],
     )  # fmt: skip
     conn.execute(
-        """insert into checklist (id, clinic_id, treatment, region, name, payer, policy_id)
-           values (%s, %s, %s, %s, %s, %s, %s)""",
+        """insert into checklist (id, clinic_id, treatment, region, name, payer, policy_id, library_id)
+           values (%s, %s, %s, %s, %s, %s, %s, %s)""",
         [
-            checklist, clinic, source["treatment"], source["region"], source["name"],
-            source["payer"], policy_id,
+            checklist, clinic, "botox_chronic_migraine", source["region"], source["name"],
+            source["payer"], policy_id, BOTOX,
         ],
     )  # fmt: skip
     conn.execute(
         """insert into checklist_version
-             (id, checklist_id, clinic_id, number, answer_days, approval_days, created_by)
-           values (%s, %s, %s, 1, %s, %s, %s)""",
+             (id, checklist_id, clinic_id, number, library_edition, answer_days, approval_days, created_by)
+           values (%s, %s, %s, 1, 1, %s, %s, %s)""",
         [version, checklist, clinic, source["answer_days"], source["approval_days"], written_by],
     )
     conn.cursor().executemany(
@@ -55,9 +55,9 @@ def add_botox(
         [
             (
                 version, item["key"], number, item["wording"], item["applies_to"],
-                Jsonb({"source": item["source"]}), policy_version, item["wording"], [written_by],
+                Jsonb({"source": item["source"], "library": True}), policy_version, item["wording"], [written_by],
             )
-            for number, item in enumerate(source["items"], 1)
+            for number, item in enumerate(source["rules"], 1)
         ],
     )  # fmt: skip
     conn.execute("update checklist_version set state = 'in_review' where id = %s", [version])

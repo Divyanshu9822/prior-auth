@@ -35,7 +35,7 @@ end $$;
 create trigger only_checked_pages before insert or update on proof for each row execute function only_checked_pages();
 
 create trigger fixed_limits before update on checklist_version for each row
-  when (old.state <> 'draft' and (old.answer_days, old.approval_days) is distinct from (new.answer_days, new.approval_days)) execute function refuse_change();
+  when (old.state <> 'draft' and (old.answer_days, old.approval_days, old.library_edition) is distinct from (new.answer_days, new.approval_days, new.library_edition)) execute function refuse_change();
 
 -- How long an approval lasts comes from the checklist the request was made with, never from the person recording it.
 create function set_last_valid_day() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$

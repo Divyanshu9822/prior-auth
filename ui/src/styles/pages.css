@@ -148,3 +148,12 @@
   background: var(--subtle);
   color: var(--soft);
 }
+.library {
+  margin-top: 32px;
+}
+.library-item {
+  padding: 16px;
+}
+.library-item .page-head {
+  margin-bottom: 0;
+}

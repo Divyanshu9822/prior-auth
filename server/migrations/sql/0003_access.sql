@@ -264,7 +264,7 @@ grant insert on policy_version to app_api, app_worker;
 grant insert on policy, checklist to app_api;
 grant insert on checklist_suggestion to app_api, app_worker;
 grant insert on checklist_version, checklist_item to app_api;
-grant update (state, effective_from, approved_by, approved_at, answer_days, approval_days) on checklist_version to app_api;
+grant update (state, effective_from, approved_by, approved_at, answer_days, approval_days, library_edition) on checklist_version to app_api;
 grant update (wording, position, applies_to, rule, policy_version_id, policy_quote, retired) on checklist_item to app_api;
 grant update (state, final_wording, decided_by, decided_at) on checklist_suggestion to app_api;
 alter table checklist_version enable row level security;
@@ -321,7 +321,7 @@ begin
   return new;
 end $$;
 create trigger remember_editor before insert or update on checklist_item for each row execute function remember_editor();
-create trigger remember_editor before update of answer_days, approval_days on checklist_version for each row execute function remember_editor();
+create trigger remember_editor before update of answer_days, approval_days, library_edition on checklist_version for each row execute function remember_editor();
 
 create policy editor_add on checklist_item for insert to app_api with check ((select i_am('specialist', 'manager'))
   and version_id in (select id from checklist_version) and policy_version_id in (select id from policy_version));

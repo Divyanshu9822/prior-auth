@@ -18,6 +18,7 @@ from prior_auth.keys import create_keys
 from prior_auth.migrate import migrate
 
 HOST = os.environ.get("TEST_DATABASE_HOST", "127.0.0.1")
+LIBRARY = Path(__file__).parents[2] / "library"
 PORT = int(os.environ.get("TEST_DATABASE_PORT", "55432"))
 
 
@@ -35,6 +36,7 @@ def settings_for(folder: Path, name: str, mode: Any = "demo") -> Settings:
         owner_keys=folder / "owner",
         app_keys=folder / "app",
         mail_keys=folder / "mail",
+        library_dir=LIBRARY,
         files_dir=folder / "files",
         mail_host="127.0.0.1",
         mail_port=1,

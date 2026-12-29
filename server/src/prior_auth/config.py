@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     owner_keys: Path = Path("/keys/owner")
     app_keys: Path = Path("/keys/app")
     mail_keys: Path = Path("/keys/mail")
+    library_dir: Path = Path("/library")
     files_dir: Path = Path("/data/files")
     mail_host: str = "mail"
     mail_port: int = 1025

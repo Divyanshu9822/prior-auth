@@ -11,6 +11,7 @@ import { hasRole, usePerson } from "../shared/session";
 import { Status } from "../shared/Status";
 import type { ChecklistSummary } from "../shared/types";
 import { FormDialog } from "./FormDialog";
+import { Library } from "./Library";
 import { LimitFields, limitsIn } from "./LimitFields";
 import { PolicyFields, policyIn } from "./PolicyFields";
 
@@ -98,6 +99,7 @@ export function ChecklistsPage() {
           </table>
         </div>
       )}
+      <Library canWrite={canWrite} />
       {adding && <AddTreatment onClose={() => setAdding(false)} />}
     </div>
   );

@@ -64,7 +64,7 @@ create table password_link (
 );
 create index on password_link (user_id, created_at);
 
--- Policies and checklists, written by each clinic's own staff. Approved versions never change.
+-- Policies and checklists of each clinic, written by its staff or started from the library. Approved versions never change.
 
 create table policy (
   id uuid primary key default uuidv7(),
@@ -105,7 +105,9 @@ create table checklist (
   name text not null,
   payer text not null,
   policy_id uuid not null,
+  library_id text,
   unique (clinic_id, treatment, region),
+  unique (clinic_id, library_id),
   unique (id, clinic_id),
   foreign key (policy_id, clinic_id) references policy (id, clinic_id)
 );
@@ -118,6 +120,7 @@ create table checklist_version (
   answer_days int not null check (answer_days between 1 and 365),
   approval_days int not null check (approval_days between 1 and 3650),
   based_on_id uuid references checklist_version,
+  library_edition int,
   state text not null default 'draft' check (state in ('draft', 'in_review', 'approved')),
   effective_from date,
   created_by uuid not null references app_user,

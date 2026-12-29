@@ -80,5 +80,6 @@ test("an administrator reads checklists and cannot change them", async ({ page }
   await signIn(page, "Alex Demo");
   await page.getByRole("link", { name: "Checklists" }).click();
   await expect(page.getByRole("link", { name: "Botox for chronic migraine" })).toBeVisible();
+  await expect(page.getByText("Your clinic has this one")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add a treatment" })).toHaveCount(0);
 });

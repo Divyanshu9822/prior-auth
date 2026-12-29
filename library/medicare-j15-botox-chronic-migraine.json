@@ -1,8 +1,10 @@
 {
-  "treatment": "botox_chronic_migraine",
+  "id": "medicare-j15-botox-chronic-migraine",
+  "edition": 1,
   "name": "Botox for chronic migraine",
-  "region": "J15",
   "payer": "Medicare",
+  "region": "J15",
+  "covers": "Kentucky and Ohio",
   "answer_days": 7,
   "approval_days": 120,
   "policy": {
@@ -12,7 +14,7 @@
     "effective_from": "2026-02-22",
     "source_url": "https://www.cms.gov/medicare-coverage-database/view/lcd.aspx?lcdid=39857&ver=7"
   },
-  "items": [
+  "rules": [
     {
       "key": "signs",
       "applies_to": "first",

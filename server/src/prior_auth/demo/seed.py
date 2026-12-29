@@ -2,6 +2,7 @@
 
 import hashlib
 from datetime import UTC, date, datetime, time, timedelta
+from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -35,13 +36,14 @@ def load_demo(settings: Settings) -> None:
             raise SystemExit("This is not a demo database.")
         conn.execute("set role prior_auth_owner")
         if conn.execute("select from clinic").fetchone() is None:
-            DemoClinic(conn, files, settings.history_key).build()
+            DemoClinic(conn, files, settings.history_key, settings.library_dir).build()
             print("The demo clinic is ready.")
 
 
 class DemoClinic:
-    def __init__(self, conn: Conn, files: FileStore, history_key: bytes) -> None:
+    def __init__(self, conn: Conn, files: FileStore, history_key: bytes, library: Path) -> None:
         self.conn, self.files, self.history_key = conn, files, history_key
+        self.library = library
         self.today = date.today()
         self.staff: dict[str, UUID] = {}
         self.history: list[tuple[datetime, Entry]] = []
@@ -51,6 +53,7 @@ class DemoClinic:
         self._add_staff()
         self.version = add_botox(
             self.conn,
+            self.library,
             clinic=self.clinic,
             written_by=self.staff["Marcus Demo"],
             approved_by=self.staff["Elena Demo"],

@@ -54,7 +54,7 @@ services:
 
   api:
     <<: *server
-    volumes: [app-keys:/keys/app:ro, files:/data/files]
+    volumes: [app-keys:/keys/app:ro, files:/data/files, "./library:/library:ro"]
     networks: [inside]
     restart: unless-stopped
     depends_on:
