@@ -1,8 +1,9 @@
 """Signing in and out, and one-time password links."""
 
 import secrets
-from typing import Literal
-from uuid import UUID
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Any, Literal
 
 from prior_auth.access.passwords import hash_password, matches, token_hash
 from prior_auth.api.context import Person, Services, note
@@ -14,53 +15,52 @@ class WrongPassword(Exception):
     """One message for every reason, so it does not reveal which accounts exist."""
 
 
-def _check(shared: Services, email: str, password: str) -> tuple[UUID, UUID] | None:
-    """Returns the person and clinic, or records the failure."""
-    with nobody(shared.pool) as conn:
-        row = conn.execute("select * from find_login(%s)", [email]).fetchone()
-    if matches(row["password_hash"] if row else None, password) and row:
-        return row["user_id"], row["clinic_id"]
-    return None
+def _find(conn: Conn, email: str) -> dict[str, Any] | None:
+    """Locks the account until the transaction ends, so tries are counted one at a time."""
+    return conn.execute("select * from find_login(%s)", [email]).fetchone()
 
 
-def _record_failure(shared: Services, email: str, source: str | None) -> None:
-    with nobody(shared.pool) as conn:
-        row = conn.execute("select * from find_login(%s)", [email]).fetchone()
-        paused = bool(row and row["paused_until"] and not row["password_hash"])
-        result: Result = "refused" if paused else "failed"
-        if row and not paused:
-            conn.execute("select sign_in_failed(%s)", [row["user_id"]])
-        record(
-            conn,
-            shared.settings.history_key,
-            Entry(
-                area="account",
-                action="sign_in",
-                actor_kind="system",
-                clinic_id=row["clinic_id"] if row else None,
-                target_kind="user" if row else None,
-                target_id=row["user_id"] if row else None,
-                source=source,
-                result=result,
-            ),
-        )
+def _count_failure(conn: Conn, account: dict[str, Any]) -> Result:
+    if account["paused_until"] and not account["password_hash"]:
+        return "refused"
+    conn.execute("select sign_in_failed(%s)", [account["user_id"]])
+    return "failed"
 
 
 def sign_in(shared: Services, email: str, password: str, source: str | None) -> str:
     """Returns the session token for the browser's cookie."""
-    found = _check(shared, email, password)
-    if not found:
-        _record_failure(shared, email, source)
-        raise WrongPassword
-    user_id, clinic_id = found
-    token = secrets.token_urlsafe(32)
-    with acting_as(shared.pool, user_id) as conn:
-        conn.execute("select start_session(%s)", [token_hash(token)])
+    key = shared.settings.history_key
+    with nobody(shared.pool) as conn:
+        account = _find(conn, email)
+        stored = account["password_hash"] if account else None
+        if account and stored and matches(stored, password):
+            token = secrets.token_urlsafe(32)
+            become(conn, account["user_id"])
+            conn.execute("select start_session(%s)", [token_hash(token)])
+            entry = Entry(
+                area="account",
+                action="sign_in",
+                clinic_id=account["clinic_id"],
+                actor_id=account["user_id"],
+                source=source,
+            )
+            record(conn, key, entry)
+            return token
         entry = Entry(
-            area="account", action="sign_in", clinic_id=clinic_id, actor_id=user_id, source=source
+            area="account",
+            action="sign_in",
+            actor_kind="system",
+            clinic_id=account["clinic_id"] if account else None,
+            target_kind="user" if account else None,
+            target_id=account["user_id"] if account else None,
+            source=source,
+            result=_count_failure(conn, account) if account else "failed",
         )
-        record(conn, shared.settings.history_key, entry)
-    return token
+        record(conn, key, entry)
+    if not stored:
+        # Takes as long as a real check, so the time does not reveal which accounts exist.
+        matches(None, password)
+    raise WrongPassword
 
 
 def sign_out(shared: Services, person: Person, reason: Literal["button", "lock", "idle"]) -> None:
@@ -69,13 +69,20 @@ def sign_out(shared: Services, person: Person, reason: Literal["button", "lock",
         note(conn, shared, person, "account", f"sign_out:{reason}")
 
 
-def confirm_password(shared: Services, person: Person, password: str) -> None:
-    """Asks for the signed-in person's own password again before a sensitive change."""
-    found = _check(shared, person.email, password)
-    if not found or found[0] != person.id:
-        with acting_as(shared.pool, person.id) as conn:
-            conn.execute("select sign_in_failed(%s)", [person.id])
-            note(conn, shared, person, "account", "confirm_password", result="failed")
+@contextmanager
+def confirmed(shared: Services, person: Person, password: str) -> Iterator[Conn]:
+    """A transaction that may change someone's access, once the person's own password is checked."""
+    with acting_as(shared.pool, person.id) as conn:
+        account = _find(conn, person.email)
+        stored = account["password_hash"] if account else None
+        right = bool(stored) and matches(stored, password)
+        if right:
+            conn.execute("select password_confirmed(%s)", [person.session])
+            yield conn
+        elif account:
+            result = _count_failure(conn, account)
+            note(conn, shared, person, "account", "confirm_password", result=result)
+    if not right:
         raise WrongPassword
 
 
@@ -93,7 +100,7 @@ def ask_for_link(
 ) -> tuple[str, Literal["invite", "reset"], str] | None:
     with nobody(shared.pool) as conn:
         link = new_link(conn, email)
-        person = conn.execute("select * from find_login(%s)", [email]).fetchone() if link else None
+        person = _find(conn, email) if link else None
         record(
             conn,
             shared.settings.history_key,

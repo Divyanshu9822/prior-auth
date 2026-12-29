@@ -22,12 +22,13 @@ create function job_clinic() returns uuid language sql stable
 return nullif(current_setting('app.clinic_id', true), '')::uuid;
 
 -- Sign-in. The API can use these functions but cannot read or write sessions, links or password hashes itself.
+-- find_login gives it one hash at a time, and locks the account so two tries cannot be checked at once.
 
 create function find_login(wanted text) returns table (user_id uuid, clinic_id uuid, password_hash text, paused_until timestamptz)
-language sql stable security definer set search_path = public, pg_temp
+language sql volatile security definer set search_path = public, pg_temp
 begin atomic
   select id, clinic_id, case when paused_until > now() then null else password_hash end, paused_until
-  from app_user where lower(email) = lower(wanted) and active;
+  from app_user where lower(email) = lower(wanted) and active for update;
 end;
 
 -- From the fifth wrong password in a row, each one adds a longer pause, up to 15 minutes.
@@ -61,7 +62,7 @@ language sql volatile security definer set search_path = public, pg_temp
 begin atomic delete from session where token_hash = wanted; end;
 
 -- Changing someone's access needs the administrator's password again, for every save.
--- The API checks the password, then calls this. It counts for the current transaction only.
+-- The API checks the password, then calls this in the same transaction, which is the only one it counts for.
 create function password_confirmed(token bytea) returns void
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 begin
@@ -105,6 +106,26 @@ begin
   delete from session where user_id = who;
   return who;
 end $$;
+
+-- Switching an account off ends its sessions and links for good, so switching it on again does not bring them back.
+create function end_access() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  delete from session where user_id = new.id;
+  update password_link set expires_at = now() where user_id = new.id and used_at is null and expires_at > now();
+  return null;
+end $$;
+create trigger end_access after update of active on app_user for each row when (old.active and not new.active) execute function end_access();
+
+-- Administrators never see patients, so they cannot hold a role that does. The lock stops two changes from slipping past each other.
+create function administrator_stands_alone() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  perform from app_user where id = new.user_id for update;
+  if exists (select from user_role where user_id = new.user_id and (role = 'administrator') <> (new.role = 'administrator')) then
+    raise exception 'an administrator cannot have another role' using errcode = 'check_violation';
+  end if;
+  return new;
+end $$;
+create trigger administrator_stands_alone before insert or update on user_role for each row execute function administrator_stands_alone();
 
 create function forget_old_sign_ins() returns void
 language sql volatile security definer set search_path = public, pg_temp
@@ -224,12 +245,14 @@ create policy reader_change on stored_file for update to app_reader using (clini
 
 grant select, insert on job to app_api, app_worker;
 grant select on job to app_reader;
+grant select, delete on job to app_retention;
 grant update (state, attempt, run_after, claim, lease_until, error_code) on job to app_worker, app_reader;
 alter table job enable row level security;
 create policy staff_add on job for insert to app_api with check (clinic_id = (select my_clinic()) and (select i_am('specialist')));
 create policy staff_read on job for select to app_api using (clinic_id = (select my_clinic()) and (select i_am('specialist', 'manager')));
 create policy worker on job to app_worker using (kind <> 'read_document') with check (true);
 create policy reader on job to app_reader using (kind = 'read_document');
+create policy retention on job to app_retention using (clinic_id = (select job_clinic()));
 grant select on ai_run to app_worker;
 
 -- Checklists. Everyone signed in can read. Specialists and managers draft, a manager who did not write it approves,
@@ -258,16 +281,18 @@ begin
   if new.state = 'approved' and old.state = 'draft' then
     raise exception 'send the checklist for review first' using errcode = 'restrict_violation';
   end if;
-  if new.state = 'approved' and exists (select from checklist_item where version_id = new.id and edited_by = new.approved_by) then
+  if new.state = 'approved' and exists (select from checklist_item where version_id = new.id and new.approved_by = any (editors)) then
     raise exception 'someone else must approve wording you wrote' using errcode = 'check_violation';
   end if;
   return new;
 end $$;
 create trigger review_before_approval before update on checklist_version for each row execute function review_before_approval();
 
+-- Everyone who ever changed an item, so a later edit by someone else does not hide the first.
 create function remember_editor() returns trigger language plpgsql as $$
 begin
-  new.edited_by := coalesce(my_id(), new.edited_by);
+  if tg_op = 'UPDATE' then new.editors := old.editors; elsif my_id() is not null then new.editors := '{}'; end if;
+  if my_id() is not null and not my_id() = any (new.editors) then new.editors := new.editors || my_id(); end if;
   return new;
 end $$;
 create trigger remember_editor before insert or update on checklist_item for each row execute function remember_editor();
@@ -290,6 +315,9 @@ grant insert on user_role to app_api;
 grant update (name, active) on app_user to app_api;
 grant select, delete on user_role to app_api;
 grant select on clinic, instance to app_api, app_worker, app_reader;
+alter table clinic enable row level security;
+create policy own_clinic on clinic for select to app_api using (id = (select my_clinic()));
+create policy job_clinic on clinic for select to app_worker, app_reader using (id = (select job_clinic()));
 alter table app_user enable row level security;
 alter table user_role enable row level security;
 grant select, insert, delete on closed_day to app_api;
@@ -317,9 +345,16 @@ alter table audit_event add constraint account_has_no_patient check (area <> 'ac
 create function open_request() returns uuid language sql stable
 return nullif(current_setting('app.request_id', true), '')::uuid;
 
+create function clinic_of(person uuid) returns uuid language sql stable security definer set search_path = public, pg_temp
+begin atomic select clinic_id from app_user where id = person; end;
+revoke all on function clinic_of from public;
+grant execute on function clinic_of to app_api;
+
+-- With nobody signed in, only failed sign-ins and link requests are written, to the clinic of the account they are about.
 create policy add_own on audit_event for insert to app_api with check (
   (actor_kind = 'user' and actor_id = (select my_id()) and clinic_id = (select my_clinic()))
-  or (actor_kind = 'system' and area = 'account' and actor_id is null
+  or (actor_kind = 'system' and area = 'account' and actor_id is null and (select my_id()) is null
+    and clinic_id is not distinct from clinic_of(target_id)
     and ((action = 'sign_in' and result <> 'ok') or action = 'password_link_asked')));
 create policy specialist_read on audit_event for select to app_api
   using (clinic_id = (select my_clinic()) and area = 'request' and request_id = (select open_request()) and (select i_am('specialist')));
@@ -327,7 +362,7 @@ create policy manager_read on audit_event for select to app_api using (clinic_id
 create policy administrator_read on audit_event for select to app_api
   using (clinic_id = (select my_clinic()) and area = 'account' and (select i_am('administrator')));
 create policy job_add on audit_event for insert to app_worker, app_reader, app_retention
-  with check (actor_kind = 'job' and (clinic_id is null or clinic_id = (select job_clinic())));
+  with check (actor_kind = 'job' and actor_id is null and (clinic_id is null or clinic_id = (select job_clinic())));
 
 -- The newest hash in a clinic's chain. The lock makes entries join the chain one at a time, until the transaction ends.
 create function history_tail(for_clinic uuid) returns table (hash bytea, at timestamptz)
@@ -344,10 +379,10 @@ end $$;
 revoke all on function history_tail from public;
 grant execute on function history_tail to app_api, app_worker, app_reader, app_retention;
 
--- A change cannot be saved without a history entry in the same transaction.
+-- A change cannot be saved without a history entry in the same transaction, in the name of whoever is signed in.
 create function must_be_recorded() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
 begin
-  if not exists (select from audit_event where tx = pg_current_xact_id()) then
+  if not exists (select from audit_event where tx = pg_current_xact_id() and (my_id() is null or actor_id = my_id())) then
     raise exception 'this change has no history entry' using errcode = 'integrity_constraint_violation';
   end if;
   return null;
@@ -357,14 +392,14 @@ do $$
 declare t text;
 begin
   foreach t in array array['patient', 'request', 'stored_file', 'document', 'document_page', 'item_result', 'proof', 'doctor_question', 'doctor_question_item', 'package', 'submission', 'decision', 'closed_day',
-    'checklist_version', 'checklist_item', 'checklist_suggestion', 'app_user', 'user_role'] loop
+    'checklist_version', 'checklist_item', 'checklist_suggestion', 'policy_version', 'policy_check', 'job', 'ai_run', 'app_user', 'user_role'] loop
     execute format('create constraint trigger recorded after insert or update or delete on %I deferrable initially deferred
       for each row when (starts_with(current_user, ''app_'')) execute function must_be_recorded()', t);
   end loop;
 end $$;
 
 -- Sign-ins and passwords go through functions that run as the owner, so these are checked for everyone.
-create constraint trigger recorded after insert on session deferrable initially deferred for each row execute function must_be_recorded();
+create constraint trigger recorded after insert or delete on session deferrable initially deferred for each row execute function must_be_recorded();
 create constraint trigger recorded after insert or update on password_link deferrable initially deferred for each row execute function must_be_recorded();
 create constraint trigger recorded_sign_in after update on app_user deferrable initially deferred
   for each row when (old.password_hash is distinct from new.password_hash or new.failed_sign_ins > old.failed_sign_ins) execute function must_be_recorded();

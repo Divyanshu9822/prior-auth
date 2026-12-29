@@ -68,3 +68,23 @@ def test_switching_off_an_account_ends_access_at_once(signed_in: SignIn) -> None
     client.cookies.clear()
     client.cookies.update(dana)
     assert client.post("/api/requests/search", json={}).status_code == 401
+    client = signed_in("alex")
+    body["active"] = True
+    assert client.post(f"/api/people/{id_of(client, 'Dana')}/active", json=body).status_code == 204
+    client.cookies.clear()
+    client.cookies.update(dana)
+    assert client.post("/api/requests/search", json={}).status_code == 401
+
+
+def test_administrators_have_no_other_role(signed_in: SignIn) -> None:
+    client = signed_in("alex")
+    assert change(client, "Dana", "administrator", DEMO_PASSWORD) == 422
+    both = NEW | {"roles": ["administrator", "specialist"], "confirm": DEMO_PASSWORD}
+    assert client.post("/api/people", json=both).status_code == 422
+    swap = [
+        {"user_id": id_of(client, "Dana"), "role": "administrator", "give": True},
+        {"user_id": id_of(client, "Dana"), "role": "specialist", "give": False},
+    ]
+    body = {"changes": swap, "confirm": DEMO_PASSWORD}
+    assert client.post("/api/people/roles", json=body).status_code == 204
+    assert roles_of(client, "Dana") == ["administrator"]

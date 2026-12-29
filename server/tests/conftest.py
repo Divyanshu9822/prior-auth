@@ -34,6 +34,7 @@ def settings_for(folder: Path, name: str, mode: Any = "demo") -> Settings:
         database_name=name,
         owner_keys=folder / "owner",
         app_keys=folder / "app",
+        mail_keys=folder / "mail",
         files_dir=folder / "files",
         mail_host="127.0.0.1",
         mail_port=1,

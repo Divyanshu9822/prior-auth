@@ -130,3 +130,32 @@ def test_working_days_skip_weekends_and_holidays(caller: Caller) -> None:
     ).fetchone()
     assert row
     assert row["n"] == 3
+
+
+def test_retention_removes_a_patient_and_everything_about_them(caller: Caller) -> None:
+    caller.conn.execute("reset role")
+    caller.conn.execute(
+        """insert into job (same_work_key, kind, clinic_id, patient_id, request_id)
+           select 'k', 'find_proof', clinic_id, patient_id, id from request where id = %s""",
+        [caller.ids["mary_request"]],
+    )
+    caller.become("retention")
+    for table in (
+        "proof",
+        "item_result",
+        "job",
+        "package",
+        "document_page",
+        "document",
+        "stored_file",
+    ):
+        key = (
+            "request_id = '{mary_request}'"
+            if table in ("proof", "item_result", "job")
+            else "patient_id = '{mary}'"
+        )
+        assert (
+            not caller.is_refused(f"delete from {table} where {key} and true") or table == "package"
+        )
+    assert caller.run("delete from request where id = '{mary_request}'")
+    assert caller.run("delete from patient where id = '{mary}'")

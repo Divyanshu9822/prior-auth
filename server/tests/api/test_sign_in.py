@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import psycopg
@@ -97,3 +98,19 @@ def test_secrets_are_not_stored(
     assert session not in stored
     assert token_in(inbox[0]) not in stored
     assert DEMO_PASSWORD not in stored
+
+
+def test_many_tries_at_once_count_one_by_one(
+    client: TestClient, owner: psycopg.Connection[Any]
+) -> None:
+    right = login(client, "priya")
+    bodies = [right | {"password": "wrong"}] * 20 + [right]
+    with ThreadPoolExecutor(20) as threads:
+        answers = list(threads.map(lambda body: client.post("/api/session", json=body), bodies))
+    assert {answer.status_code for answer in answers[:20]} == {401}
+    assert answers[20].status_code in (204, 401)
+    row = owner.execute(
+        "select count(*) as n from audit_event where action = 'sign_in' and result = 'failed'"
+    ).fetchone()
+    assert row
+    assert row["n"] <= 9

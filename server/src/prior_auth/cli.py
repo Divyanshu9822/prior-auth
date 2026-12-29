@@ -13,12 +13,22 @@ from prior_auth.keys import create_keys
 from prior_auth.migrate import migrate
 
 
-def check_history(settings: Settings) -> None:
+def check_history(settings: Settings, seen: str | None) -> None:
+    """The chain alone cannot show that the newest entries were removed. The code from last time can."""
     with psycopg.connect(settings.owner_database, row_factory=dict_row) as conn:
-        broken = check_chains(conn, settings.history_key)
-    if broken:
-        raise SystemExit(f"History entry {broken} does not match the one before it.")
-    print("The history is complete and unchanged.")
+        found = check_chains(conn, settings.history_key)
+        known = (
+            seen is None
+            or conn.execute(
+                "select 1 from audit_event where encode(hash, 'hex') = %s", [seen]
+            ).fetchone()
+        )
+    if found.broken:
+        raise SystemExit(f"These history entries were changed or have a gap: {found.broken}")
+    if not known:
+        raise SystemExit("The entry you saw last time is gone. History was removed.")
+    print(f"No changes or gaps in {found.entries} entries.")
+    print(f"Keep this code outside the system and pass it with --seen next time: {found.newest}")
 
 
 def main() -> None:
@@ -27,7 +37,8 @@ def main() -> None:
     commands.add_parser("keys", help="create passwords and keys if they are missing")
     commands.add_parser("migrate", help="bring the database up to date")
     commands.add_parser("load-demo", help="add the made-up clinic, only in demo mode")
-    commands.add_parser("check-history", help="look for changed or missing history entries")
+    check = commands.add_parser("check-history", help="look for changed or missing entries")
+    check.add_argument("--seen", help="the code printed by the last check")
     setup = commands.add_parser("setup", help="add the clinic and its first administrator")
     setup.add_argument("--clinic", required=True)
     setup.add_argument("--time-zone", default="America/New_York")
@@ -44,6 +55,6 @@ def main() -> None:
         case "load-demo":
             load_demo(settings)
         case "check-history":
-            check_history(settings)
+            check_history(settings, options.seen)
         case "setup":
             set_up_clinic(settings, options.clinic, options.time_zone, options.name, options.email)

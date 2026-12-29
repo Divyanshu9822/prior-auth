@@ -25,6 +25,7 @@ NEVER_EVEN_WITH_PASSWORD = [
     "update app_user set password_hash = 'mine' where id = '{priya}'",
     "update app_user set email = 'me@x.example' where id = '{priya}'",
     GIVE % ("alex", "specialist"),
+    GIVE % ("priya", "administrator"),
     GIVE % ("olive", "manager"),
     "delete from user_role where user_id = '{alex}'",
     "update app_user set active = false where id = '{olive}'",
@@ -128,3 +129,31 @@ def test_wrong_passwords_pause_the_account(caller: Caller) -> None:
     assert caller.is_refused(hash_shown)
     caller.become("priya")
     assert caller.is_refused("select start_session('s')")
+
+
+def test_old_sessions_and_links_stay_dead_after_off_and_on(caller: Caller) -> None:
+    caller.become("nobody")
+    caller.run(LINK % (PRIYA, "t"))
+    caller.become("priya")
+    caller.run("select start_session('s')")
+    caller.become("alex")
+    caller.confirm_password()
+    for active in ("false", "true"):
+        assert caller.run(f"update app_user set active = {active} where id = '{{priya}}'")
+    caller.become("nobody")
+    assert caller.is_refused("select from find_session('s') s where s is not null")
+    assert caller.is_refused(USE % "t")
+
+
+def test_administrator_role_cannot_be_combined(caller: Caller) -> None:
+    caller.become("alex")
+    caller.confirm_password()
+    caller.run("delete from user_role where user_id = '{priya}'")
+    assert caller.run(GIVE % ("priya", "administrator"))
+    assert caller.is_refused(GIVE % ("priya", "manager"))
+
+
+def test_only_your_own_clinic_is_listed(caller: Caller) -> None:
+    caller.become("priya")
+    assert caller.run("select from clinic") == 1
+    assert caller.is_refused("select from clinic where id = '{other_clinic}'")

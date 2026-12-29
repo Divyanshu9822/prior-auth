@@ -2,6 +2,7 @@
 
 import logging
 import smtplib
+import ssl
 from email.message import EmailMessage
 from typing import Literal
 
@@ -30,7 +31,7 @@ def send_password_link(
     try:
         with smtplib.SMTP(settings.mail_host, settings.mail_port, timeout=10) as server:
             if settings.mail_tls:
-                server.starttls()
+                server.starttls(context=ssl.create_default_context())
             server.send_message(message)
     except (OSError, smtplib.SMTPException) as error:
         # The full error can quote the person's email address.

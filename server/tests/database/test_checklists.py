@@ -43,6 +43,19 @@ def test_draft_must_be_sent_first(caller: Caller) -> None:
     assert caller.is_refused(APPROVE % "elena")
 
 
+def test_a_later_edit_does_not_hide_the_first(caller: Caller) -> None:
+    caller.become("priya")
+    caller.run(DRAFT % "priya")
+    caller.run(ADD_ITEM % "clinic")
+    caller.become("marcus")
+    caller.run(REWORD)
+    caller.become("dana")
+    caller.run("update checklist_item set position = 2 where version_id = '{clinic}'")
+    caller.run(SEND)
+    caller.become("marcus")
+    assert caller.is_refused(APPROVE % "marcus")
+
+
 @pytest.mark.parametrize("who", ["priya", "alex", "marcus"])
 def test_cannot_approve(sent: Caller, who: str) -> None:
     """Not a manager, or the manager who changed the wording."""

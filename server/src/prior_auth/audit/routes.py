@@ -23,7 +23,7 @@ ENTRIES = """
 select e.id, e.at, e.area, e.action, e.result, e.actor_kind, a.name as actor, t.name as target,
   p.name as patient, p.mrn, e.source
 from audit_event e
-left join app_user a on a.id = e.actor_id
+left join app_user a on e.actor_kind = 'user' and a.id = e.actor_id
 left join app_user t on e.target_kind = 'user' and t.id = e.target_id
 left join patient p on p.id = e.patient_id
 """

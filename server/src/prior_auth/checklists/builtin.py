@@ -43,11 +43,11 @@ def add_botox(conn: Connection[DictRow], *, written_by: UUID, approved_by: UUID)
     )
     conn.cursor().executemany(
         """insert into checklist_item (version_id, item_key, position, wording, applies_to, rule,
-             policy_version_id, policy_quote, edited_by) values (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+             policy_version_id, policy_quote, editors) values (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
         [
             (
                 version, item["key"], number, item["wording"], item["applies_to"],
-                Jsonb({"source": item["source"]}), policy_version, item["wording"], written_by,
+                Jsonb({"source": item["source"]}), policy_version, item["wording"], [written_by],
             )
             for number, item in enumerate(source["items"], 1)
         ],

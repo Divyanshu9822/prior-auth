@@ -12,6 +12,7 @@ WRITE = """insert into audit_event (area, actor_kind, actor_id, clinic_id, actio
         "update request set version = version + 1 where id = '{mary_request}'",
         "update item_result set settled_by = '{priya}', settled_at = now() where request_id = '{mary_request}'",
         "select start_session('s')",
+        "insert into job (same_work_key, kind, clinic_id, patient_id, request_id) values ('k', 'find_proof', '{clinic}', '{mary}', '{mary_request}')",
         "select sign_in_failed('{priya}')",
     ],
 )
@@ -73,3 +74,24 @@ def test_account_entries_never_name_a_patient(caller: Caller) -> None:
 def test_mode_never_changes(caller: Caller) -> None:
     caller.conn.execute("reset role")
     assert caller.is_refused("update instance set mode = 'real'", history=False)
+
+
+@pytest.mark.parametrize("who", ["worker", "reader", "retention"])
+def test_a_job_cannot_use_a_persons_name(caller: Caller, who: str) -> None:
+    caller.become(who)
+    named = """insert into audit_event (area, actor_kind, actor_id, clinic_id, action, result, previous_hash, hash)
+      values ('account', 'job', %s, '{clinic}', 'x', 'ok', '1', '2')"""
+    assert caller.is_refused(named % "'{elena}'", history=False)
+    assert caller.run(named % "null", history=False)
+
+
+SYSTEM = """insert into audit_event (area, actor_kind, clinic_id, target_kind, target_id, action, result, previous_hash, hash)
+  values ('account', 'system', '{%s}', 'user', '{priya}', 'password_link_asked', 'ok', '1', '2')"""
+
+
+def test_entries_with_nobody_signed_in_go_to_the_right_clinic(caller: Caller) -> None:
+    caller.become("nobody")
+    assert caller.is_refused(SYSTEM % "other_clinic", history=False)
+    assert caller.run(SYSTEM % "clinic", history=False)
+    caller.become("priya")
+    assert caller.is_refused(SYSTEM % "clinic", history=False)

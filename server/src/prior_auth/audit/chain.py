@@ -56,19 +56,27 @@ def record(conn: Connection[DictRow], key: bytes, entry: Entry) -> None:
     conn.execute(f"insert into audit_event ({names}) values ({marks})", values)  # noqa: S608
 
 
-def check_chains(conn: Connection[DictRow], key: bytes) -> int | None:
-    """Returns the id of the first entry that does not fit, or nothing when all is well."""
+@dataclass(frozen=True, slots=True)
+class Check:
+    entries: int
+    broken: list[int]
+    newest: str | None
+
+
+def check_chains(conn: Connection[DictRow], key: bytes) -> Check:
+    """Goes through every entry, and past a broken one, so one bad entry cannot hide the next."""
     last: dict[UUID | None, bytes] = {}
+    entries, broken, newest = 0, [], None
     with conn.cursor(name="history") as rows:
         rows.execute("select * from audit_event order by id")
         for row in rows:
             previous = last.get(row["clinic_id"], FIRST)
             if isinstance(row["source"], IPv4Address | IPv6Address):
                 row["source"] = str(row["source"])
-            good = row["previous_hash"] == previous and hmac.compare_digest(
-                row["hash"], seal(key, previous, row["at"], row)
-            )
-            if not good:
-                return int(row["id"])
+            sealed = seal(key, row["previous_hash"], row["at"], row)
+            if row["previous_hash"] != previous or not hmac.compare_digest(row["hash"], sealed):
+                broken.append(int(row["id"]))
+            entries += 1
+            newest = row["hash"].hex()
             last[row["clinic_id"]] = row["hash"]
-    return None
+    return Check(entries, broken, newest)

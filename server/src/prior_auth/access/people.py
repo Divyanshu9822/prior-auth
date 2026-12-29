@@ -1,14 +1,16 @@
 """Managing accounts. Every change needs the administrator's own password again."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
-from psycopg.errors import InsufficientPrivilege, UniqueViolation
+from psycopg.errors import CheckViolation, InsufficientPrivilege, UniqueViolation
 from pydantic import BaseModel, Field
 
 from prior_auth.access.mail import send_password_link
-from prior_auth.access.sign_in import WrongPassword, confirm_password, new_link
+from prior_auth.access.sign_in import WrongPassword, confirmed, new_link
 from prior_auth.api.context import Person, Services, Shared, SignedIn, needs, note
 from prior_auth.db import Conn, acting_as
 
@@ -44,15 +46,20 @@ class Active(Confirmed):
     active: bool
 
 
-def check(shared: Services, admin: Person, password: str) -> None:
+@contextmanager
+def changing(shared: Services, admin: Person, password: str) -> Iterator[Conn]:
+    """A transaction for one change to someone's access, with every refusal in plain words."""
     try:
-        confirm_password(shared, admin, password)
+        with confirmed(shared, admin, password) as conn:
+            yield conn
     except WrongPassword:
         raise HTTPException(422, "That password is not right. Nothing was changed.") from None
-
-
-def unlock_changes(conn: Conn, admin: Person) -> None:
-    conn.execute("select password_confirmed(%s)", [admin.session])
+    except CheckViolation:
+        raise HTTPException(
+            422, "A System Administrator cannot have another role. Nothing was changed."
+        ) from None
+    except InsufficientPrivilege:
+        raise HTTPException(404, "This person is not in your clinic.") from None
 
 
 @router.get("/people")
@@ -73,11 +80,9 @@ def list_people(shared: Shared, person: SignedIn) -> list[dict[str, object]]:
 def add_person(
     new: NewPerson, background: BackgroundTasks, shared: Shared, admin: Administrator
 ) -> dict[str, UUID]:
-    check(shared, admin, new.confirm)
     user_id = uuid4()
     try:
-        with acting_as(shared.pool, admin.id) as conn:
-            unlock_changes(conn, admin)
+        with changing(shared, admin, new.confirm) as conn:
             conn.execute(
                 "insert into app_user (id, clinic_id, name, email) values (%s, %s, %s, %s)",
                 [user_id, admin.clinic_id, new.name.strip(), new.email.strip()],
@@ -105,34 +110,27 @@ def add_person(
 def change_roles(wanted: RoleChanges, shared: Shared, admin: Administrator) -> None:
     if any(change.user_id == admin.id for change in wanted.changes):
         raise HTTPException(403, "Another administrator must change your roles.")
-    check(shared, admin, wanted.confirm)
-    try:
-        with acting_as(shared.pool, admin.id) as conn:
-            unlock_changes(conn, admin)
-            for change in wanted.changes:
-                command = (
-                    "insert into user_role values (%s, %s) on conflict do nothing"
-                    if change.give
-                    else "delete from user_role where user_id = %s and role = %s"
-                )
-                done = conn.execute(command, [change.user_id, change.role]).rowcount
-                if done:
-                    action = "role_given" if change.give else "role_removed"
-                    note(
-                        conn, shared, admin, "account", f"{action}:{change.role}",
-                        target_kind="user", target_id=change.user_id,
-                    )  # fmt: skip
-    except InsufficientPrivilege:
-        raise HTTPException(404, "One of these people is not in your clinic.") from None
+    with changing(shared, admin, wanted.confirm) as conn:
+        # Removals first, so swapping one role for another works in one save.
+        for change in sorted(wanted.changes, key=lambda change: change.give):
+            command = (
+                "insert into user_role values (%s, %s) on conflict do nothing"
+                if change.give
+                else "delete from user_role where user_id = %s and role = %s"
+            )
+            if conn.execute(command, [change.user_id, change.role]).rowcount:
+                action = "role_given" if change.give else "role_removed"
+                note(
+                    conn, shared, admin, "account", f"{action}:{change.role}",
+                    target_kind="user", target_id=change.user_id,
+                )  # fmt: skip
 
 
 @router.post("/people/{user_id}/active", status_code=204)
 def switch_account(user_id: UUID, wanted: Active, shared: Shared, admin: Administrator) -> None:
     if user_id == admin.id:
         raise HTTPException(403, "Another administrator must switch off your account.")
-    check(shared, admin, wanted.confirm)
-    with acting_as(shared.pool, admin.id) as conn:
-        unlock_changes(conn, admin)
+    with changing(shared, admin, wanted.confirm) as conn:
         done = conn.execute(
             "update app_user set active = %s where id = %s", [wanted.active, user_id]
         ).rowcount
@@ -150,9 +148,7 @@ def send_link(
     shared: Shared,
     admin: Administrator,
 ) -> dict[str, str]:
-    check(shared, admin, wanted.confirm)
-    with acting_as(shared.pool, admin.id) as conn:
-        unlock_changes(conn, admin)
+    with changing(shared, admin, wanted.confirm) as conn:
         row = conn.execute(
             "select email from app_user where id = %s and active", [user_id]
         ).fetchone()

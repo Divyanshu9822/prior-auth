@@ -127,7 +127,7 @@ create table checklist_item (
   policy_version_id uuid not null references policy_version,
   policy_quote text not null,
   retired boolean not null default false,
-  edited_by uuid references app_user,
+  editors uuid[] not null default '{}',
   unique (version_id, item_key),
   unique (id, version_id)
 );
@@ -286,7 +286,7 @@ create index on job (lease_until) where state = 'running';
 
 create table ai_run (
   id uuid primary key default uuidv7(),
-  job_id uuid not null references job,
+  job_id uuid not null references job on delete cascade,
   attempt int not null,
   model text not null,
   model_sha256 bytea,
