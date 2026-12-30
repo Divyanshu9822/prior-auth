@@ -254,6 +254,8 @@ create policy worker_change on doctor_question_item for update to app_worker
 -- The worker may add requests it found in the EHR, link a patient added by hand to their EHR record, take back a
 -- suggestion of its own, and set a note aside when the EHR says it was a mistake.
 grant insert on request to app_worker;
+grant select on decision to app_worker;
+create policy worker_read on decision for select to app_worker using (clinic_id = (select job_clinic()));
 grant update (ehr_id) on patient to app_worker;
 grant update (usable) on document to app_worker;
 grant delete on proof to app_worker;

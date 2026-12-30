@@ -10,6 +10,7 @@ from prior_auth.documents.files import DiskFiles
 from prior_auth.ehr import jobs as ehr
 from prior_auth.policies import jobs as policies
 from prior_auth.proof import jobs as proof
+from prior_auth.upkeep import expiry
 from prior_auth.worker.desk import Desk, Task
 from prior_auth.worker.queue import ClaimLost, Job, Queue, enter
 
@@ -20,7 +21,7 @@ LOOK_FOR_DUE_WORK_EVERY = 60
 LEASE_MINUTES = 15
 
 TASKS: dict[str, Task] = {**ehr.TASKS, **proof.TASKS, **policies.TASKS}
-DUE = (ehr.add_due, policies.add_due)
+DUE = (ehr.add_due, policies.add_due, expiry.add_due)
 
 
 def run_once(desk: Desk) -> bool:

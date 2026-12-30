@@ -211,6 +211,7 @@ create table request (
   assigned_to uuid,
   version int not null default 1,
   created_at timestamptz not null default now(),
+  closed_at timestamptz,
   unique (id, clinic_id),
   unique (id, patient_id, clinic_id),
   unique (id, checklist_version_id),

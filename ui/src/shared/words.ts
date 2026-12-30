@@ -27,6 +27,7 @@ export const CLOSED: Record<string, string> = {
   canceled: "the treatment was canceled",
   not_needed: "approval is not needed",
   started_by_mistake: "it was started by mistake",
+  approval_ended: "its approval ended",
 };
 
 const roleName = (role: string | undefined) => ROLES[role as Role] ?? "a";
@@ -47,6 +48,10 @@ const ACTIONS: Record<string, Words> = {
   password_set: () => "Chose a new password",
   confirm_password: () => "Confirmed their password",
   clinic_set_up: (_, who) => `Set up the clinic${to(who)}`,
+  clinic_settings_changed: () => "Changed the clinic settings",
+  old_sign_ins_removed: () => "Removed old sign-ins and links",
+  patient_removal_started: () => "Began deleting an old patient record",
+  patient_removed: () => "Deleted an old patient record",
   person_added: (_, who) => `Added a person${to(who)}`,
   role_given: (role, who) => `Gave the ${roleName(role)} role${to(who)}`,
   role_removed: (role, who) => `Removed the ${roleName(role)} role${to(who)}`,

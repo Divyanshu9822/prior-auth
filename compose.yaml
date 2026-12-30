@@ -111,6 +111,16 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
 
+  # Deletes old patient data once a day, only when the clinic has set a rule. The only part that may.
+  clean-up:
+    <<: *server
+    command: prior-auth clean-up
+    volumes: [app-keys:/keys/app:ro, retention-keys:/keys/retention:ro, files:/data/files]
+    networks: [jobs]
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
   web:
     <<: *locked-down
     image: prior-auth-ui

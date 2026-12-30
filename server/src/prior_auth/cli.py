@@ -13,6 +13,7 @@ from prior_auth.documents.parser import serve
 from prior_auth.documents.reader import keep_reading
 from prior_auth.keys import create_keys
 from prior_auth.migrate import migrate
+from prior_auth.upkeep.removal import keep_cleaning
 from prior_auth.worker.run import keep_working
 
 
@@ -46,6 +47,7 @@ def main() -> None:
     commands.add_parser("migrate", help="bring the database up to date")
     commands.add_parser("read-files", help="turn added files into pages, until stopped")
     commands.add_parser("work", help="do the slow jobs, until stopped")
+    commands.add_parser("clean-up", help="delete what the clinic no longer keeps, once a day")
     commands.add_parser("open-files", help="the locked-away part that opens added files")
     commands.add_parser("load-demo", help="add the made-up clinic, only in demo mode")
     check = commands.add_parser("check-history", help="look for changed or missing entries")
@@ -67,6 +69,8 @@ def main() -> None:
             keep_reading(settings)
         case "work":
             keep_working(settings)
+        case "clean-up":
+            keep_cleaning(settings)
         case "open-files":
             open_files(settings)
         case "load-demo":

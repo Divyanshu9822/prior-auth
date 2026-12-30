@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   Lock,
   LogOut,
+  Settings,
   ShieldCheck,
   Users,
 } from "lucide-react";
@@ -38,6 +39,12 @@ export function Shell({ children }: { children: ReactNode }) {
     },
     { to: "/checklists", text: "Checklists", icon: ListChecks, show: true },
     { to: "/people", text: "People", icon: Users, show: hasRole(person, "administrator") },
+    {
+      to: "/clinic",
+      text: "Clinic settings",
+      icon: Settings,
+      show: hasRole(person, "administrator"),
+    },
   ].filter((link) => link.show);
 
   return (

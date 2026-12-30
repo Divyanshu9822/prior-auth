@@ -110,6 +110,11 @@ create trigger status_follows_work before update on request for each row
   when (starts_with(current_user, 'app_') and old.status is distinct from new.status) execute function status_follows_work();
 
 -- What was sent stays as it was sent.
+create function set_closed_at() returns trigger language plpgsql as $$
+begin new.closed_at := now(); return new; end $$;
+create trigger set_closed_at before update on request for each row
+  when (new.status = 'closed' and old.status <> 'closed') execute function set_closed_at();
+
 -- The worker closes a request only when its approval has run out.
 create function closed_by_worker() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
 begin

@@ -8,7 +8,7 @@ interface Props {
   title: string;
   button: string;
   children: ReactNode;
-  /** Receives the administrator's own password, which every change to access needs. */
+  /** Receives the administrator's own password, which changes to access and clinic settings need. */
   onConfirm: (password: string) => Promise<void>;
   onClose: () => void;
 }
@@ -49,7 +49,7 @@ export function ConfirmDialog({ title, button, children, onConfirm, onClose }: P
           onChange={(event) => setPassword(event.target.value)}
         />
         <p className="soft small" id="confirm-help">
-          Changes to someone's access always need it.
+          Changes to access and clinic settings always need it.
         </p>
       </div>
     </Dialog>

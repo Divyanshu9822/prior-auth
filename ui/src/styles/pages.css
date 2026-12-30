@@ -246,3 +246,19 @@
   stroke-width: 2px;
   vector-effect: non-scaling-stroke;
 }
+
+.settings {
+  max-width: 560px;
+}
+.settings fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.settings legend {
+  padding: 0;
+  font-weight: 600;
+}
+.settings input[type="number"] {
+  max-width: 120px;
+}

@@ -64,3 +64,23 @@ test("a manager reads and exports the log", async ({ page }) => {
   await page.getByRole("link", { name: "Export 90 days" }).click();
   expect((await saved).suggestedFilename()).toMatch(/\.csv$/);
 });
+
+test("clinic settings are saved with the administrator's password", async ({ page }) => {
+  await signIn(page, "Alex Demo");
+  await page.getByRole("link", { name: "Clinic settings" }).click();
+  await expectAccessible(page);
+  await page.getByLabel("Delete it after a number of years").check();
+  await page.getByLabel("Years to keep it").fill("8");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("This cannot be undone")).toBeVisible();
+  await page.getByLabel("Your password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Years to keep it")).toHaveValue("8");
+  await page.getByLabel("Keep it", { exact: true }).check();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByLabel("Your password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Settings saved.").last()).toBeVisible();
+});

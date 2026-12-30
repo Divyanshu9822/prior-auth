@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router";
 
 import { ActivityPage } from "../activity/ActivityPage";
+import { ClinicPage } from "../clinic/ClinicPage";
 import { OverviewPage } from "../overview/OverviewPage";
 import { PeoplePage } from "../people/PeoplePage";
 import { ChecklistPage } from "../checklists/ChecklistPage";
@@ -60,6 +61,7 @@ function Inside() {
             <Route path="/activity" element={<ActivityPage />} />
           )}
           {hasRole(person, "administrator") && <Route path="/people" element={<PeoplePage />} />}
+          {hasRole(person, "administrator") && <Route path="/clinic" element={<ClinicPage />} />}
           <Route path="/checklists" element={<ChecklistsPage />} />
           <Route path="/checklists/:id" element={<ChecklistPage />} />
           <Route path="*" element={<Navigate to={home} replace />} />
