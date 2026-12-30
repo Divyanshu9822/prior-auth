@@ -49,10 +49,10 @@ begin
   insert into session (token_hash, user_id) values (token, my_id());
 end $$;
 
-create function find_session(wanted bytea) returns uuid
+create function find_session(wanted bytea, active boolean default true) returns uuid
 language sql volatile security definer set search_path = public, pg_temp
 begin atomic
-  update session s set last_seen_at = now() from app_user u
+  update session s set last_seen_at = case when find_session.active then now() else s.last_seen_at end from app_user u
   where s.token_hash = wanted and u.id = s.user_id and u.active and s.expires_at > now() and s.last_seen_at > now() - interval '15 minutes'
   returning s.user_id;
 end;

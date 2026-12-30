@@ -8,7 +8,7 @@ from typing import Annotated
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import Cookie, Depends, HTTPException, Request
+from fastapi import Cookie, Depends, Header, HTTPException, Request
 
 from prior_auth.access.passwords import token_hash
 from prior_auth.audit.chain import Area, Entry, Result, record
@@ -68,12 +68,14 @@ Source = Annotated[str | None, Depends(source_of)]
 Token = Annotated[str | None, Cookie(alias=SESSION_COOKIE)]
 
 
-def find_person(shared: Services, token: str | None, source: str | None) -> Person | None:
+def find_person(
+    shared: Services, token: str | None, source: str | None, *, active: bool = True
+) -> Person | None:
     if not token:
         return None
     session = token_hash(token)
     with nobody(shared.pool) as conn:
-        row = conn.execute("select find_session(%s) as id", [session]).fetchone()
+        row = conn.execute("select find_session(%s, %s) as id", [session, active]).fetchone()
         if not row or not row["id"]:
             return None
         become(conn, row["id"])
@@ -87,8 +89,14 @@ def find_person(shared: Services, token: str | None, source: str | None) -> Pers
     return Person(**{**found, "roles": frozenset(found["roles"])}, session=session, source=source)
 
 
-def signed_in(shared: Shared, source: Source, token: Token = None) -> Person:
-    person = find_person(shared, token, source)
+def signed_in(
+    shared: Shared,
+    source: Source,
+    token: Token = None,
+    by_itself: Annotated[str | None, Header(alias="X-By-Itself")] = None,
+) -> Person:
+    """A screen that asks by itself does not count as someone using it, so the session still ends."""
+    person = find_person(shared, token, source, active=by_itself is None)
     if not person:
         raise HTTPException(401, "Sign in to continue.")
     return person
