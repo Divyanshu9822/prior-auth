@@ -15,7 +15,7 @@ export function WorkTable({ rows }: { rows: WorkItem[] }) {
     return (
       <div className="table-wrap empty">
         <h2>No requests here</h2>
-        <p className="soft">Try another view, or untick "Only mine".</p>
+        <p className="soft">Try another view, or untick "Mine and unassigned".</p>
       </div>
     );
   return (

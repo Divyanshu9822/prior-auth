@@ -85,7 +85,7 @@ export function WorkListPage() {
                   checked={mine}
                   onChange={(event) => setMine(event.target.checked)}
                 />
-                Only mine
+                Mine and unassigned
               </label>
             )}
             <span className="soft small">

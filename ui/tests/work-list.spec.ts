@@ -2,9 +2,9 @@ import { expect, expectAccessible, signIn, test } from "./app";
 
 test("a specialist sees their own work, most urgent first", async ({ page }) => {
   await signIn(page, "Priya Demo");
-  await expect(page.getByLabel("Only mine")).toBeChecked();
+  await expect(page.getByLabel("Mine and unassigned")).toBeChecked();
   await expectAccessible(page);
-  await page.getByLabel("Only mine").uncheck();
+  await page.getByLabel("Mine and unassigned").uncheck();
   await expect(page.getByRole("row").nth(1)).toContainText("Approval ends too early");
   await expect(page.getByRole("cell", { name: "Dana Demo" }).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "People" })).toHaveCount(0);

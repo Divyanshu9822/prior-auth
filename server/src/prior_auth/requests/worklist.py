@@ -32,7 +32,7 @@ with open_request as (
     where r.status = 'waiting_for_doctor' and i.request_id = r.id and i.outcome = 'waiting'
   ) q on true
   where r.status <> 'closed'
-    and (%(owner)s::uuid is null or r.assigned_to = %(owner)s)
+    and (%(owner)s::uuid is null or r.assigned_to = %(owner)s or r.assigned_to is null)
     and (%(name)s::text is null or p.name ilike %(name)s or p.mrn like %(name)s or p.born = %(born)s)
 ), work as (
   select *,

@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from tests.api.conftest import SignIn
 from tests.api.test_people import id_of
+from tests.api.test_review import Desk
 
 
 def search(client: TestClient, **wanted: Any) -> dict[str, Any]:
@@ -25,8 +26,17 @@ def test_most_urgent_first(signed_in: SignIn) -> None:
     assert found["counts"] == {"todo": 10, "waiting": 1, "approved": 1}
 
 
-def test_only_mine(signed_in: SignIn) -> None:
-    found = search(signed_in("priya"), mine=True)
+def test_mine_and_what_nobody_owns(signed_in: SignIn, owner: Any) -> None:
+    owner.execute(
+        """update request set assigned_to = null where patient_id =
+             (select id from patient where name = 'John Doe')"""
+    )
+    client = signed_in("priya")
+    found = search(client, mine=True)
+    assert {request["owner"] for request in found["requests"]} == {"Priya Demo", None}
+    desk = Desk(client, "John Doe")
+    desk.act(desk.data["items"][0]["title"], "confirm")
+    found = search(client, mine=True)
     assert {request["owner"] for request in found["requests"]} == {"Priya Demo"}
 
 

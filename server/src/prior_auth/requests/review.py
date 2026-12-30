@@ -264,14 +264,15 @@ class Review:
 
 @contextmanager
 def reviewing(shared: Services, person: Person, request_id: UUID, seen: int) -> Iterator[Review]:
-    """Refuses to change a request that someone else changed since this person opened it."""
+    """Refuses to change a request that someone else changed since this person opened it. Whoever works
+    on a request nobody owns becomes its owner."""
     try:
         with acting_as(shared.pool, person.id) as conn:
             patient = patient_of(conn, request_id)
             current = conn.execute(
-                """update request set version = version + 1
+                """update request set version = version + 1, assigned_to = coalesce(assigned_to, %s)
                    where id = %s and version = %s and status = any (%s) returning id""",
-                [request_id, seen, list(BEING_WORKED_ON)],
+                [person.id, request_id, seen, list(BEING_WORKED_ON)],
             ).fetchone()
             if not current:
                 raise HTTPException(409, "This request was changed or sent. Refresh to see it.")
