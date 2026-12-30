@@ -116,7 +116,7 @@ def john() -> Record:
                 "throbbing and usually on the right side, with nausea and sensitivity to light",
                 "Throbbing, one-sided, nausea, light sensitivity",
             )],
-            "three_months": [Found("new", "headaches on most days for the past six months", "More than a year")],
+            "three_months": [Found("new", "headaches on most days for the past six months", "6 months")],
             "headache_days": [Found("last", "18 headache days", "18 days a month")],
             "migraine_days": [Found("last", "11 migraine days", "11 days a month")],
             "migraine_hours": [Found("last", "6 to 12 hours", "6 to 12 hours")],
