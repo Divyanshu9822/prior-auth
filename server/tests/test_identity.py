@@ -64,3 +64,38 @@ def test_name_and_date_must_share_a_page() -> None:
 )
 def test_notes_filed_by_the_ehr(page: str, cleared: bool) -> None:
     assert pages_filed([page], "Mary Sample", BORN) == [cleared]
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        "Patient: Pat Elsewhere  DOB 1/2/1948",
+        "Patient Name | Pat Elsewhere",
+        "Patient Pat Elsewhere (MRN 5512)",
+        "RE: Pat Elsewhere",
+        "Member: Pat Elsewhere",
+        "Patient ID 5512",
+        "Elsewhere, Pat 01/02/1948 F",
+    ],
+)
+def test_a_note_about_someone_else_clears_no_later_page(first: str) -> None:
+    later = "18 headache days a month. Electronically signed."
+    assert pages_filed([first, later], "Mary Sample", BORN) == [False, False]
+    assert pages_filed([later, first], "Mary Sample", BORN) == [False, False]
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        "The patient reports 18 headache days. Dana Pretend, MD 12/10/2026",
+        "Patient reports pain. Seen on Monday, Dec 12/10/2026",
+        "Patient was seen again. She sleeps well.",
+    ],
+)
+def test_ordinary_notes_without_a_label_count(page: str) -> None:
+    assert pages_filed([page], "Mary Sample", BORN) == [True]
+
+
+def test_a_later_page_follows_a_page_that_names_the_patient() -> None:
+    pages = ["Patient: Mary Sample  DOB 8/2/1951", "18 headache days a month."]
+    assert pages_filed(pages, "Mary Sample", BORN) == [True, True]

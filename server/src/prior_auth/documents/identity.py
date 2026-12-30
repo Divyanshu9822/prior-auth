@@ -3,11 +3,17 @@
 import re
 from datetime import date
 
-# "Patient: Pat", "Name: Pat", "DOB", "Born 1/2/1948". The word patient alone is in almost every note.
+# Ways a page says who it is about: "Patient: Pat", "DOB", "MRN 12", "Patient Pat Doe", "Doe, Pat 1/2/1948".
+# The word patient alone is in almost every note, and "Lee, MD 1/2/2026" is a signature.
 LABEL = re.compile(
-    r"\b(?:patient|pt)(?:'s)?(?:\s+name)?\s*[:#=]|\bname\s*[:#=]|\bd\.?\s?[o0]\.?\s?b\b"
-    r"|\bborn\b|\bbirth\s?(?:date|day)\b|\bdate\s+of\s+birth\b",
-    re.I,
+    r"""\b(?:patient|pt)(?:'s)?\s*[:\#=|] | \b(?:patient|pt)(?:'s)?\s+(?:name|id)\b
+    | \b(?:name|re|member|member\s+(?:name|id)|subject)\s*[:\#=|]
+    | \bd\.?\s?[o0]\.?\s?b\b | \bborn\b | \bbirth\s?(?:date|day)\b | \bdate\s+of\s+birth\b
+    | \bmrn\b | \bmedical\s+record\s+(?:number|no)\b
+    | (?-i:\b(?:Patient|PATIENT)\s+[A-Z][a-z'-]+\s+[A-Z][a-z'-]+)
+    | (?-i:\b[A-Z][A-Za-z'-]+,\s+(?!(?:MD|DO|NP|PA|RN|PhD|DNP|LPN|MA|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec))
+        [A-Z][A-Za-z'-]+)\s+(?:[A-Z]\.?\s+)?\d{1,2}[/-]\d{1,2}[/-]\d{2,4}""",
+    re.I | re.X,
 )
 
 
@@ -54,9 +60,9 @@ def pages_naming(pages: list[str], name: str, born: date) -> list[bool]:
 
 def pages_filed(pages: list[str], name: str, born: date) -> list[bool]:
     """For notes the EHR already files under this patient. Many carry no name at all, and those count.
-    A page that does carry a name or birth date label must match, because a fax can be misfiled."""
+    Notes can be misfiled, so once any page names someone else, only pages that name this patient count."""
     named = pages_naming(pages, name, born)
-    return [
-        ours or bool(page.strip() and not LABEL.search(page))
-        for page, ours in zip(pages, named, strict=True)
-    ]
+    labeled = [bool(LABEL.search(page)) for page in pages]
+    if any(label and not ours for label, ours in zip(labeled, named, strict=True)):
+        return named
+    return [ours or bool(page.strip()) for page, ours in zip(pages, named, strict=True)]
