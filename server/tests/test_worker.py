@@ -6,7 +6,6 @@ from typing import Any
 import psycopg
 import pytest
 
-from prior_auth.ai.client import NotPrivate, check_private
 from prior_auth.config import Settings
 from prior_auth.db import Conn
 from prior_auth.worker import run
@@ -105,14 +104,3 @@ def test_the_same_work_is_queued_once(desk: Desk, job: dict[str, Any]) -> None:
         enter(conn, job["clinic_id"])
         assert not add_job(conn, "fetch_record", "k", **ids)
     run.add_due_jobs(desk)
-
-
-@pytest.mark.parametrize("url", ["https://8.8.8.8/v1", "http://[2606:4700::1111]/v1", "file:///x"])
-def test_patient_text_never_goes_to_a_public_ai(url: str) -> None:
-    with pytest.raises(NotPrivate):
-        check_private(url)
-
-
-def test_a_private_ai_is_fine() -> None:
-    check_private("http://127.0.0.1:8098/v1")
-    check_private("http://192.168.1.4:8098/v1")

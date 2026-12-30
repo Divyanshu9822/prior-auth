@@ -7,7 +7,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode
 from uuid import uuid4
 
 from cryptography.hazmat.primitives.asymmetric.padding import PKCS1v15
@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
 from cryptography.hazmat.primitives.hashes import SHA384
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
 
-from prior_auth.web import NoAnswer, fetch_json
+from prior_auth.web import NoAnswer, check_encrypted, fetch_json
 
 ASSERTION = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
 EARLY = 60
@@ -42,9 +42,7 @@ class SystemToken:
     def __init__(
         self, url: str, client_id: str, key_file: Path, key_id: str, scopes: str
     ) -> None:  # fmt: skip
-        parts = urlsplit(url)
-        if parts.scheme != "https" and parts.hostname not in ("127.0.0.1", "localhost"):
-            raise ValueError("The EHR's sign-in address must start with https.")
+        check_encrypted(url, "EHR's sign-in")
         key = load_pem_private_key(key_file.read_bytes(), None)
         if not isinstance(key, RSAPrivateKey):
             raise ValueError("The EHR key must be an RSA key.")
@@ -71,6 +69,7 @@ class SystemToken:
             headers={
                 "Content-Type": "application/x-www-form-urlencoded",
                 "Accept": "application/json",
+                "User-Agent": "fhir-reader/1.0",
             },
             body=urlencode(body).encode(),
         )

@@ -1,22 +1,22 @@
 """Talks to the local AI with the common OpenAI-style API, so llama.cpp, Ollama and others all fit.
-Patient text goes only to an address inside this computer or the private network."""
+Patient text goes only to this computer or the private network, and over a network only encrypted."""
 
 import json
-import socket
 import time
 from dataclasses import dataclass
-from ipaddress import ip_address
+from ipaddress import IPv6Address, ip_address, ip_network
 from typing import Any
-from urllib.parse import urlsplit
 
-from prior_auth.web import NoAnswer, fetch_json
+from prior_auth.web import NoAnswer, check_encrypted, fetch_json
 
 LONGEST_ANSWER = 2_000_000
 SECONDS = 600
-
-
-class NotPrivate(ValueError):
-    """The AI address is on the public internet."""
+PRIVATE = [
+    ip_network(network)
+    for network in (
+        "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1/128", "fc00::/7",
+    )
+]  # fmt: skip
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,28 +25,23 @@ class Answer:
     seconds: float
 
 
-def check_private(url: str) -> None:
-    parts = urlsplit(url)
-    if parts.scheme not in ("http", "https") or not parts.hostname:
-        raise NotPrivate("The AI address is not a web address.")
-    port = parts.port or (443 if parts.scheme == "https" else 80)
-    try:
-        found = {str(place[4][0]) for place in socket.getaddrinfo(parts.hostname, port)}
-    except OSError:
-        raise NoAnswer("the AI address cannot be found") from None
-    for address in found:
-        place = ip_address(address.partition("%")[0])
-        if place.is_global or not (place.is_private or place.is_loopback or place.is_link_local):
-            raise NotPrivate("The AI must run on this computer or in the private network.")
+def is_private(address: str) -> bool:
+    """Only the ranges set aside for this. An address that wraps a public one is in none of them."""
+    place = ip_address(address.partition("%")[0])
+    if isinstance(place, IPv6Address) and place.ipv4_mapped:
+        place = place.ipv4_mapped
+    return any(place in network for network in PRIVATE)
 
 
 class LocalAi:
     def __init__(self, url: str, model: str) -> None:
+        check_encrypted(url, "AI")
         self.url, self.model = url.rstrip("/"), model
 
-    def ask(self, prompt: str, schema: dict[str, Any], longest: int = 3000) -> Answer:
+    def ask(
+        self, prompt: str, schema: dict[str, Any], longest: int = 3000, seconds: float = SECONDS
+    ) -> Answer:
         """The answer always has the shape of the schema, or this raises NoAnswer."""
-        check_private(self.url)
         body = {
             "model": self.model,
             "messages": [{"role": "user", "content": prompt}],
@@ -63,7 +58,8 @@ class LocalAi:
         reply = fetch_json(
             f"{self.url}/chat/completions",
             most=LONGEST_ANSWER,
-            seconds=SECONDS,
+            seconds=seconds,
+            allowed=is_private,
             headers={"Content-Type": "application/json"},
             body=json.dumps(body).encode(),
         )

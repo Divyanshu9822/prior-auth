@@ -13,12 +13,11 @@ from cryptography.hazmat.primitives.hashes import SHA384
 from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 
 from prior_auth.ehr import sign_in
-from prior_auth.ehr.adapters import check_address
 from prior_auth.ehr.coverage import clearly_covers
 from prior_auth.ehr.fhir import Fhir, Found
 from prior_auth.ehr.notes import signed
 from prior_auth.ehr.words import same_name
-from prior_auth.web import NoAnswer
+from prior_auth.web import NoAnswer, check_encrypted
 from tests.ehr.fake_ehr import FakeEhr, ago
 
 
@@ -119,10 +118,14 @@ def test_the_token_goes_with_every_question() -> None:
 
 
 def test_records_travel_encrypted() -> None:
-    check_address("https://ehr.example/r4")
-    check_address("http://127.0.0.1:9/r4")
+    for url in (
+        "https://ehr.example/r4",
+        "http://127.0.0.1:9/r4",
+        "http://host.docker.internal/r4",
+    ):
+        check_encrypted(url, "EHR")
     with pytest.raises(ValueError, match="https"):
-        check_address("http://ehr.example/r4")
+        check_encrypted("http://ehr.example/r4", "EHR")
 
 
 @pytest.mark.parametrize(

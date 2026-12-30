@@ -1,11 +1,11 @@
 """What differs from one EHR to the next. Everything else in this folder sees one common shape."""
 
 from dataclasses import dataclass, field
-from urllib.parse import urlsplit
 
 from prior_auth.config import Settings
 from prior_auth.ehr.fhir import Fhir, Found
 from prior_auth.ehr.sign_in import token_from
+from prior_auth.web import check_encrypted
 
 NOTES = "DocumentReference"
 CODED = ("Condition", "MedicationRequest", "AllergyIntolerance", "Observation")
@@ -48,16 +48,8 @@ ORACLE = Adapter(
 ADAPTERS = {"standard": Adapter(), "oracle": ORACLE}
 
 
-def check_address(url: str) -> None:
-    """Records may cross a network only encrypted. Plain http is for a server on this computer."""
-    parts = urlsplit(url)
-    here = parts.hostname in ("127.0.0.1", "localhost", "host.docker.internal")
-    if parts.scheme != "https" and not (parts.scheme == "http" and here):
-        raise ValueError("The EHR address must start with https.")
-
-
 def open_ehr(settings: Settings) -> tuple[Fhir, Adapter]:
-    check_address(settings.ehr_url)
+    check_encrypted(settings.ehr_url, "EHR")
     adapter = ADAPTERS[settings.ehr_kind]
     token = token_from(
         settings.ehr_token_url,
