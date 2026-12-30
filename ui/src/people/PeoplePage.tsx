@@ -33,7 +33,7 @@ const clashes = (role: Role, held: Role[]) =>
 export function PeoplePage() {
   const me = usePerson();
   const cache = useQueryClient();
-  const say = useToast();
+  const { say } = useToast();
   const [changes, setChanges] = useState<RoleChange[]>([]);
   const [open, setOpen] = useState<Open | null>(null);
   const people = useQuery({

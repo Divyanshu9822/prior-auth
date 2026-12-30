@@ -23,7 +23,7 @@ export function ChecklistPage() {
   const { id = "" } = useParams();
   const person = usePerson();
   const cache = useQueryClient();
-  const say = useToast();
+  const { say } = useToast();
   const [chosen, setChosen] = useState<number | null>(null);
   const [starting, setStarting] = useState(false);
   const { data, error } = useQuery({

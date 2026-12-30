@@ -5,7 +5,7 @@ import type { Send } from "./useReview";
 
 /** Takes back the last answer. It fits only right after it, while nothing else has changed. */
 export function useUndo(send: Send, onReturn: (answer: OpenRequest, item: string) => void) {
-  const say = useToast();
+  const { say } = useToast();
   return (item: Item, after: OpenRequest) => () => {
     void send(`/items/${item.id}/undo`, { version: after.request.version }).then(
       (answer) => {

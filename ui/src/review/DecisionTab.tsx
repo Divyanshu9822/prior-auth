@@ -157,7 +157,7 @@ function Answer({ data, decision }: { data: OpenRequest; decision: Decision }) {
 }
 
 function Waiting({ data, send, canSave }: { data: OpenRequest; send: Send; canSave: boolean }) {
-  const say = useToast();
+  const { say } = useToast();
   const { today } = usePerson();
   const { request, submission } = data;
   const [outcome, setOutcome] = useState<Outcome>("approved");
@@ -288,7 +288,7 @@ function NextTry({ data }: { data: OpenRequest }) {
 }
 
 function ChangeDate({ data, send, onClose }: Props & { onClose: () => void }) {
-  const say = useToast();
+  const { say } = useToast();
   const { today } = usePerson();
   return (
     <FormDialog
@@ -313,7 +313,7 @@ function ChangeDate({ data, send, onClose }: Props & { onClose: () => void }) {
 }
 
 function CloseRequest({ send, onClose }: { send: Send; onClose: () => void }) {
-  const say = useToast();
+  const { say } = useToast();
   return (
     <FormDialog
       title="Close the request"

@@ -155,7 +155,7 @@ export function PackageTab({ data, send, onTab }: Props) {
 }
 
 function SendForm({ data, send, onTab }: Props) {
-  const say = useToast();
+  const { say } = useToast();
   const { today } = usePerson();
   const { busy, problem, submit } = useSubmit(async (event: FormEvent) => {
     const form = new FormData(event.currentTarget as HTMLFormElement);

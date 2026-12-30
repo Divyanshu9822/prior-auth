@@ -36,7 +36,7 @@ export function ClinicPage() {
 
 function SettingsForm({ now }: { now: Clinic }) {
   const cache = useQueryClient();
-  const say = useToast();
+  const { say } = useToast();
   const [deletes, setDeletes] = useState(now.keep_days !== null);
   const [wanted, setWanted] = useState<Omit<Clinic, "name"> | null>(null);
 

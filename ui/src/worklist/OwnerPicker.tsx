@@ -6,7 +6,7 @@ import type { Colleague, WorkItem } from "../shared/types";
 
 export function OwnerPicker({ row }: { row: WorkItem }) {
   const cache = useQueryClient();
-  const say = useToast();
+  const { say } = useToast();
   const people = useQuery({
     queryKey: ["people"],
     queryFn: () => api<Colleague[]>("GET", "/people"),

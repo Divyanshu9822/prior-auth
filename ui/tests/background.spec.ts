@@ -108,3 +108,31 @@ test("a record that could not be checked can be searched again", async ({ page }
   expect(asked).toHaveLength(15);
   await expect(page.getByText(/You can leave this page\.$/)).toBeHidden({ timeout: 15_000 });
 });
+
+test("news from the background waits for the message before it", async ({ page }) => {
+  await signIn(page, "Marcus");
+  const request_id = "00000000-0000-7000-8000-000000000001";
+  const one = { request_id, step: "search", state: "running", ahead: 0, done: 0, total: 0 };
+  let running = true;
+  await page.route("**/api/background", (route) =>
+    route.fulfill({
+      json: running
+        ? { running: [one], ended: [], usual_seconds: null }
+        : { running: [], ended: [{ request_id, failed: false }], usual_seconds: null },
+    }),
+  );
+  await page.goto("/work");
+  await expect(page.getByRole("button", { name: "Working on 1" })).toBeVisible();
+  await page.route("**/assignee", (route) => route.fulfill({ status: 204 }));
+  await page.getByRole("button", { name: /^All/ }).click();
+  const owner = page.getByLabel(/^Owner of/).first();
+  const chosen = await owner.inputValue();
+  const others = owner.locator(`option:not([value="${chosen}"]):not([value=""])`);
+  await owner.selectOption((await others.first().getAttribute("value")) ?? "");
+  const toast = page.locator(".toast");
+  await expect(toast).toContainText("is now assigned to");
+  running = false;
+  await expect(page.getByRole("button", { name: "Working on 1" })).toHaveCount(0);
+  await expect(toast).toContainText("is now assigned to");
+  await expect(toast).toContainText("ready for you to look at", { timeout: 8_000 });
+});

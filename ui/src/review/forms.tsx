@@ -71,7 +71,7 @@ export function Box({
 }
 
 export function AskForm({ item, data, send, onFinished, onCancel }: FormProps) {
-  const say = useToast();
+  const { say } = useToast();
   const others = data.items.filter(
     (one) => one.id !== item.id && !isDone(one) && !one.question && one.status !== "found",
   );
@@ -149,7 +149,7 @@ export function WrongForm({ path, send, onFinished, onCancel }: FormProps) {
 }
 
 export function NotNeededForm({ item, path, send, onFinished, onReturn, onCancel }: FormProps) {
-  const say = useToast();
+  const { say } = useToast();
   const undo = useUndo(send, onReturn);
   async function save(event: FormEvent) {
     const answer = await send(`${path}/not-needed`, { reason: read(event, "reason") });
@@ -178,7 +178,7 @@ export function ProofForm({
   onReturn,
   onCancel,
 }: FormProps & { place: Place }) {
-  const say = useToast();
+  const { say } = useToast();
   const undo = useUndo(send, onReturn);
   const doc = data.documents.find((one) => one.id === place.document_id);
 

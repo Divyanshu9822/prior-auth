@@ -185,7 +185,7 @@ function Actions({
   onFinished,
   onReturn,
 }: Props & { path: string }) {
-  const say = useToast();
+  const { say } = useToast();
   const undo = useUndo(send, onReturn);
   const { session } = useSession();
   const signed = data.documents.find((doc) => doc.id === proof?.document_id)?.signed === "yes";
