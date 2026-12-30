@@ -15,21 +15,27 @@ from prior_auth.db import Conn, Pool
 
 log = logging.getLogger(__name__)
 
-# The clinic that had the fewest jobs done lately goes first, so a large batch never blocks the others.
+# The clinic that used the least time in the last hour goes first, so neither many jobs nor slow ones block
+# the others. A job counts while it runs, and a worker that stopped halfway used its time too.
 # A job whose time ran out is taken over, because its worker stopped halfway.
 # Proof is searched only after every new file of the patient has been read.
 CLAIM = """
+with used as (
+  select clinic_id, sum(least(time_used, '1 hour') + case when state = 'running'
+    then least(now(), lease_until) - greatest(started_at, now() - interval '1 hour') else '0' end) as time
+  from job where kind = any (%(kinds)s) and (state = 'running' or ended_at > now() - interval '1 hour')
+  group by clinic_id
+)
 update job set state = 'running', attempt = attempt + 1, claim = gen_random_uuid(),
-  lease_until = now() + make_interval(mins => %(minutes)s)
+  time_used = time_used + case when state = 'running' then lease_until - started_at else '0' end,
+  started_at = now(), lease_until = now() + make_interval(mins => %(minutes)s)
 where id = (
   select id from job
   where kind = any (%(kinds)s)
     and ((state = 'waiting' and run_after <= now()) or (state = 'running' and lease_until < now()))
     and (kind <> 'find_proof' or not files_being_checked(patient_id))
-  order by (
-    select count(*) from job done where done.clinic_id = job.clinic_id and done.state = 'done'
-      and done.kind = any (%(kinds)s) and done.created_at > now() - interval '1 hour'
-  ), run_after, id limit 1 for update skip locked
+  order by coalesce((select time from used where used.clinic_id = job.clinic_id), '0'),
+    run_after, id limit 1 for update skip locked
 )
 returning id, kind, clinic_id, patient_id, request_id, input, claim, attempt, max_attempts
 """
@@ -129,24 +135,26 @@ class Queue:
                 raise ClaimLost
             yield conn
 
+    def _end(self, conn: Conn, job: Job, state: str, why: str | None = None) -> None:
+        """Uses the clock, because now() is when the saving began."""
+        conn.execute(
+            """update job set state = %s, claim = null, lease_until = null, error_code = coalesce(%s, error_code),
+                 ended_at = clock_timestamp(), time_used = time_used + (clock_timestamp() - started_at),
+                 run_after = now() + attempt * interval '10 seconds' where id = %s""",
+            [state, why, job.id],
+        )
+
     def finish(self, conn: Conn, job: Job, action: str, result: Result = "ok") -> None:
         """Call last inside `saving`."""
-        conn.execute("update job set state = 'done', lease_until = null where id = %s", [job.id])
+        self._end(conn, job, "done")
         self.note(conn, job, action, result)
 
     def try_later(self, job: Job, why: str) -> None:
         with self.saving(job) as conn:
-            conn.execute(
-                """update job set state = 'waiting', claim = null, lease_until = null, error_code = %s,
-                     run_after = now() + attempt * interval '10 seconds' where id = %s""",
-                [why, job.id],
-            )
+            self._end(conn, job, "waiting", why)
             self.note(conn, job, f"{job.kind}_failed", "failed")
 
     def give_up(self, conn: Conn, job: Job, why: str) -> None:
         """Call last inside `saving`."""
-        conn.execute(
-            "update job set state = 'failed', lease_until = null, error_code = %s where id = %s",
-            [why, job.id],
-        )
+        self._end(conn, job, "failed", why)
         self.note(conn, job, f"{job.kind}_given_up", "failed")

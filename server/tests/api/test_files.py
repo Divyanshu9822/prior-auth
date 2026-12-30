@@ -236,7 +236,10 @@ def test_a_refused_copy_leaves_nothing_behind(
 def test_clinics_take_turns(mary: Desk, reader: Reader, owner: psycopg.Connection[Any]) -> None:
     for n in range(2):
         add(mary, one_page([MARY, str(n)]))
-    owner.execute("update job set state = 'done' where id = (select min(id::text)::uuid from job)")
+    owner.execute(
+        """update job set state = 'done', ended_at = now(), time_used = '1 minute'
+           where id = (select min(id::text)::uuid from job)"""
+    )
     owner.execute(
         """insert into job (clinic_id, kind, patient_id, same_work_key, run_after)
            select clinic_id, 'read_document', id, 'other', now() - interval '1 second'

@@ -308,6 +308,10 @@ create table job (
   run_after timestamptz not null default now(),
   claim uuid,
   lease_until timestamptz,
+  -- The time all its tries took, so each clinic gets a fair share of the workers.
+  started_at timestamptz,
+  ended_at timestamptz,
+  time_used interval not null default '0',
   error_code text,
   created_at timestamptz not null default now(),
   unique (id, request_id, patient_id, clinic_id),
@@ -317,7 +321,7 @@ create table job (
 );
 create index on job (run_after, id) where state = 'waiting';
 create index on job (request_id);
-create index on job (clinic_id, created_at) where state = 'done';
+create index on job (ended_at);
 create index on job (lease_until) where state = 'running';
 
 create table ai_run (

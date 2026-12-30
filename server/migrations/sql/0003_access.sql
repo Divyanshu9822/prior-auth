@@ -445,7 +445,7 @@ grant execute on function removals_due, start_removal, finish_removal, unknown_f
 
 grant select, insert on job to app_api, app_worker;
 grant select on job to app_reader;
-grant update (state, attempt, run_after, claim, lease_until, error_code) on job to app_worker, app_reader;
+grant update (state, attempt, run_after, claim, lease_until, started_at, ended_at, time_used, error_code) on job to app_worker, app_reader;
 alter table job enable row level security;
 create policy staff_add on job for insert to app_api with check (clinic_id = (select my_clinic()) and (select i_am('specialist')));
 create policy staff_read on job for select to app_api using (clinic_id = (select my_clinic()) and (select i_am('specialist', 'manager')));

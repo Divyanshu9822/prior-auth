@@ -1,6 +1,7 @@
 """The queue: a job is done once, a late answer is dropped, and a person is told after the last try."""
 
 from collections.abc import Iterator
+from datetime import timedelta
 from typing import Any
 
 import psycopg
@@ -104,3 +105,83 @@ def test_the_same_work_is_queued_once(desk: Desk, job: dict[str, Any]) -> None:
         enter(conn, job["clinic_id"])
         assert not add_job(conn, "fetch_record", "k", **ids)
     run.add_due_jobs(desk)
+
+
+def add_for_other_clinic(owner: Any) -> None:
+    owner.execute(
+        """insert into job (kind, same_work_key, clinic_id, patient_id, request_id)
+           select 'fetch_record', 'other', r.clinic_id, r.patient_id, r.id
+           from request r join clinic c on c.id = r.clinic_id where c.name = 'Other Clinic'"""
+    )
+
+
+def add_batch(owner: Any, job: dict[str, Any], count: int) -> None:
+    """Older than the other clinic's job, so only fairness can put that one first."""
+    owner.execute(
+        """insert into job (kind, same_work_key, clinic_id, patient_id, request_id, run_after, created_at)
+           select kind, 'batch' || n, clinic_id, patient_id, request_id, now() - interval '3 hours', now() - interval '3 hours'
+           from job, generate_series(1, %s) n where same_work_key = 'k'""",
+        [count],
+    )
+
+
+@pytest.mark.parametrize("end", ["finish", "try_later", "give_up"])
+def test_a_clinic_with_slow_jobs_lets_the_others_go_first(
+    desk: Desk, job: dict[str, Any], owner: Any, end: str
+) -> None:
+    """Its jobs are old, few and may fail. The time they took is what counts."""
+    add_batch(owner, job, 3)
+    first = desk.queue.claim()
+    assert first
+    owner.execute(
+        "update job set started_at = now() - interval '9 minutes' where id = %s", [first.id]
+    )
+    if end == "try_later":
+        desk.queue.try_later(first, "ValueError")
+    else:
+        with desk.queue.saving(first) as conn:
+            if end == "finish":
+                desk.queue.finish(conn, first, "record_read")
+            else:
+                desk.queue.give_up(conn, first, "ValueError")
+    add_for_other_clinic(owner)
+    second = desk.queue.claim()
+    assert second
+    assert second.clinic_id != first.clinic_id
+    used = owner.execute("select time_used from job where id = %s", [first.id]).fetchone()
+    assert used["time_used"] >= timedelta(minutes=9)
+
+
+def test_a_running_job_counts_too(desk: Desk, job: dict[str, Any], owner: Any) -> None:
+    add_batch(owner, job, 3)
+    first = desk.queue.claim()
+    add_for_other_clinic(owner)
+    second = desk.queue.claim()
+    assert first
+    assert second
+    assert first.clinic_id != second.clinic_id
+
+
+def test_time_used_long_ago_does_not_count(desk: Desk, job: dict[str, Any], owner: Any) -> None:
+    add_for_other_clinic(owner)
+    owner.execute(
+        "update job set run_after = now() - interval '1 minute' where same_work_key = 'k'"
+    )
+    owner.execute(
+        """insert into job (kind, same_work_key, clinic_id, patient_id, state, ended_at, time_used)
+           select kind, 'old', clinic_id, patient_id, 'done', now() - interval '2 hours', '10 minutes'
+           from job where same_work_key = 'k'"""
+    )
+    first = desk.queue.claim()
+    assert first
+    assert first.id == job["id"]
+
+
+def test_a_worker_that_stopped_used_its_time(desk: Desk, job: dict[str, Any], owner: Any) -> None:
+    assert desk.queue.claim()
+    owner.execute(
+        "update job set started_at = now() - interval '20 minutes', lease_until = now() - interval '5 minutes' where same_work_key = 'k'"
+    )
+    assert desk.queue.claim()
+    row = owner.execute("select time_used from job where same_work_key = 'k'").fetchone()
+    assert row["time_used"] == timedelta(minutes=15)
