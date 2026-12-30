@@ -26,11 +26,7 @@ export function BackgroundWork() {
 
   const patients = data.running.filter((one) => one.request_id).length;
   const failed = data.ended.filter((one) => one.failed).length;
-  const [text, Icon, look]: [string, LucideIcon, string] = patients
-    ? [`Working on ${patients}`, LoaderCircle, "turning"]
-    : failed
-      ? [`${failed} ${failed === 1 ? "needs" : "need"} you`, CircleAlert, "bad"]
-      : ["Nothing running", CircleCheck, "soft"];
+  const [text, Icon, look] = buttonFor(patients, failed, data.running.length > 0);
 
   return (
     <>
@@ -53,6 +49,13 @@ export function BackgroundWork() {
   );
 }
 
+function buttonFor(patients: number, failed: number, busy: boolean): [string, LucideIcon, string] {
+  if (patients) return [`Working on ${patients}`, LoaderCircle, "turning"];
+  if (failed) return [`${failed} ${failed === 1 ? "needs" : "need"} you`, CircleAlert, "bad"];
+  if (busy) return ["Working", LoaderCircle, "turning"];
+  return ["Nothing running", CircleCheck, "soft"];
+}
+
 function List({ data, onChoose }: { data: Background; onChoose: () => void }) {
   const ids = [...data.running, ...data.ended].flatMap((one) => one.request_id ?? []).sort();
   const names = useQuery({
@@ -67,12 +70,14 @@ function List({ data, onChoose }: { data: Background; onChoose: () => void }) {
     </Link>
   );
 
+  const nothing = data.running.length + data.ended.length === 0;
   return (
     <>
       <h2>Background work</h2>
-      <p className="soft small">It carries on when you leave the page or sign out.</p>
-      {data.running.length + data.ended.length === 0 && <p>Nothing is running.</p>}
-      <ul>
+      <p className="soft small">
+        {nothing ? "Nothing is running." : "It carries on when you leave the page or sign out."}
+      </p>
+      <ul hidden={nothing}>
         {data.running.map((one) => (
           <li key={one.request_id ?? one.step}>
             <LoaderCircle
