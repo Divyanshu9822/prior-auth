@@ -375,6 +375,7 @@ create table proof (
   state text not null default 'suggested' check (state in ('suggested', 'accepted', 'rejected')),
   decided_by uuid,
   decided_at timestamptz,
+  added_at timestamptz not null default now(),
   check ((state = 'suggested') = (decided_by is null)),
   check ((document_id is not null and page_number is not null and quote is not null) or fhir_ref is not null),
   check (found_by <> 'ai' or ai_run_id is not null),

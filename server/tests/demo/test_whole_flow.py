@@ -135,6 +135,26 @@ def test_undo_brings_the_question_back_and_drops_own_proof(signed_in: SignIn) ->
     assert case.item("Effect on daily life")["proofs"] == []
 
 
+def test_undo_offers_an_older_own_proof_again(signed_in: SignIn, owner: Any) -> None:
+    case = find(signed_in("priya"), "Susan Trial")
+    item = case.item("Effect on daily life")
+    path = f"/items/{item['id']}"
+    page = {"document_id": case.data["documents"][0]["id"], "page": 1}
+    owner.execute("update document set signed = 'no' where id = %s", [page["document_id"]])
+    assert case.send(f"{path}/proof", **page, quote="HIT-6 score 64", value="64") == 200
+    owner.execute("update document set signed = 'yes' where id = %s", [page["document_id"]])
+    (own,) = case.item("Effect on daily life")["proofs"]
+    for step, more in (
+        ("confirm", {"proof_id": own["id"]}),
+        ("proof", page | {"quote": "score 64", "value": "64"}),
+    ):
+        assert case.send(f"{path}/{step}", **more) == 200
+        assert case.item("Effect on daily life")["settled_by"]
+        assert case.send(f"{path}/undo") == 200
+        assert case.item("Effect on daily life")["proofs"] == [own]
+        assert case.item("Effect on daily life")["status"] == "unclear"
+
+
 def test_nobody_takes_back_an_answer_of_someone_else(signed_in: SignIn) -> None:
     case = find(signed_in("priya"), "John Doe")
     path = f"/items/{case.data['items'][0]['id']}"

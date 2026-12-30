@@ -250,11 +250,12 @@ begin
       and settled_by = my_id() and settled_at > now() - interval '10 minutes' and before_settling is not null
     for update;
   if not found or exists (select from submission where request_id = wanted_request) then return false; end if;
+  -- Only a proof added with this answer goes away. An older one was there before, so it is offered again.
   update proof set state = 'rejected' where request_id = wanted_request and item_id = wanted_item
-    and decided_by = my_id() and decided_at = answer.settled_at and found_by = 'person' and state = 'accepted';
+    and decided_by = my_id() and decided_at = answer.settled_at and found_by = 'person' and added_at = answer.settled_at;
   update proof set state = 'suggested', decided_by = null, decided_at = null
     where request_id = wanted_request and item_id = wanted_item
-      and decided_by = my_id() and decided_at = answer.settled_at and found_by <> 'person';
+      and decided_by = my_id() and decided_at = answer.settled_at and not (found_by = 'person' and added_at = answer.settled_at);
   update doctor_question_item set outcome = 'waiting', document_id = null, closed_at = null, closed_by = null
     where request_id = wanted_request and item_id = wanted_item and closed_by = my_id() and closed_at = answer.settled_at;
   update item_result set status = answer.before_settling, settled_by = null, settled_at = null, settle_note = null, before_settling = null
