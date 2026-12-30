@@ -21,7 +21,6 @@ const DECIDED = {
 };
 
 export function SuggestionCard({ suggestion: one, canWrite, onChanged }: Props) {
-  const wording = one.final_wording ?? one.suggested_wording;
   return (
     <section className="stack rule" aria-label={one.title ?? "New rule"}>
       <h3>
@@ -35,7 +34,13 @@ export function SuggestionCard({ suggestion: one, canWrite, onChanged }: Props) 
         </div>
         <div>
           <h4>{one.made_by === "ai" ? "Suggested by the AI" : "Written by staff"}</h4>
-          <p>{wording ?? "Stop checking this. The policy no longer asks for it."}</p>
+          <p>{one.suggested_wording ?? "Stop checking this. The policy no longer asks for it."}</p>
+          {one.state === "changed" && (
+            <>
+              <h4>Changed by {one.decided_by}</h4>
+              <p>{one.final_wording}</p>
+            </>
+          )}
         </div>
       </div>
       <p className="soft small">Policy: “{one.policy_quote}”</p>
