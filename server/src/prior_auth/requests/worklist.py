@@ -5,6 +5,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from prior_auth.db import Conn
+from prior_auth.requests.status import ANSWERED
 
 type View = Literal["todo", "waiting", "approved", "all"]
 
@@ -73,14 +74,15 @@ cross join lateral (
   from item_result r
   cross join lateral (
     select exists (
-      select from doctor_question_item q
+      select from doctor_question_item q join doctor_question n on n.id = q.question_id
       where q.request_id = r.request_id and q.item_id = r.item_id and q.outcome = 'waiting'
+        and not __ANSWERED__
     ) as asked
   ) a
   where r.request_id = w.id and r.settled_by is null
 ) i
 order by w.due, w.id
-"""
+""".replace("__ANSWERED__", ANSWERED)
 
 
 def rows_where(wanted: str) -> str:

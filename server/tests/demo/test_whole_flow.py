@@ -62,6 +62,13 @@ def find(client: TestClient, name: str) -> Open:
     return Open(client, rows["requests"][0]["id"])
 
 
+def waits(client: TestClient, case: Open) -> dict[str, Any]:
+    """The same request on the work list."""
+    rows = client.post("/api/requests/search", json={"view": "all"}).json()["requests"]
+    row: dict[str, Any] = next(row for row in rows if case.path.endswith(row["id"]))
+    return row
+
+
 def test_a_new_patient_is_read_searched_and_confirmed(signed_in: SignIn, work: Work) -> None:
     client = signed_in("priya")
     case = Open(client, client.post("/api/requests", json=new(client)).json()["id"])
@@ -80,9 +87,11 @@ def test_a_new_patient_is_read_searched_and_confirmed(signed_in: SignIn, work: W
     assert case.send("/questions", items=[days], wording="How many?") == 200
     assert case.send("/look-again", items=[days]) == 200
     assert case.data["working"]
+    assert waits(client, case)["with_doctor"] == 1
     work()
     case.load()
     assert case.item("Migraine days")["answered"]
+    assert waits(client, case)["with_doctor"] == 0
     assert case.item("Migraine days")["proofs"][0]["value"] == "12 days a month"
     for item in case.data["items"]:
         assert case.send(f"/items/{item['id']}/confirm", proof_id=item["proofs"][0]["id"]) == 200
