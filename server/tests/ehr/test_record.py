@@ -1,0 +1,182 @@
+"""Reading one patient's record, and reading it again."""
+
+from typing import Any
+from uuid import UUID
+
+import pytest
+
+from prior_auth.audit.chain import Entry
+from prior_auth.audit.chain import record as write
+from prior_auth.ehr import record
+from prior_auth.worker.desk import Desk
+from prior_auth.worker.queue import add_job, enter
+from prior_auth.worker.run import run_once
+from tests.ehr.fake_ehr import FakeEhr
+from tests.ehr.test_orders import look
+
+NOTES = """select d.title, d.signed, d.usable, d.author, d.ehr_ref, d.id, f.media_type, f.object_key,
+  f.key_name, f.sha256, f.state from document d join stored_file f on f.id = d.file_id
+  join patient p on p.id = d.patient_id where p.mrn = %s order by d.added_at, d.title"""
+
+type Row = dict[str, Any]
+
+
+@pytest.fixture
+def requests(desk: Desk, owner: Any) -> dict[str, Row]:
+    found = {row["name"].split()[0].lower(): row for row in look(desk, owner)}
+    desk.queue.kinds[:] = ["fetch_record"]
+    return found
+
+
+def read_again(desk: Desk, request: Row, key: str, **details: Any) -> None:
+    with desk.queue.pool.connection() as conn:
+        enter(conn, UUID(details.pop("clinic")))
+        row = conn.execute("select clinic_id, patient_id from request where id = %s", [request["id"]]).fetchone()  # fmt: skip
+        assert row
+        add_job(conn, "fetch_record", key, request_id=request["id"], **row, **details)
+        write(conn, desk.queue.history_key, Entry(area="request", action="t", clinic_id=row["clinic_id"], actor_kind="job"))  # fmt: skip
+
+
+def clinic(owner: Any) -> str:
+    return str(owner.execute("select clinic_id from checklist limit 1").fetchone()["clinic_id"])
+
+
+def notes(owner: Any, mrn: str = "TEST-01") -> dict[str, Row]:
+    return {row["ehr_ref"].split("/_history")[0]: row for row in owner.execute(NOTES, [mrn])}
+
+
+def proof_jobs(owner: Any, request: Row) -> list[Row]:
+    rows: list[Row] = owner.execute(
+        "select input, same_work_key from job where kind = 'find_proof' and request_id = %s order by created_at",
+        [request["id"]],
+    ).fetchall()
+    return rows
+
+
+def test_new_notes_are_saved_for_the_reader(desk: Desk, requests: Any, owner: Any) -> None:
+    while run_once(desk):
+        pass
+    found = notes(owner)
+    assert len(found) == 5
+    assert "DocumentReference/nora-wrong" not in found
+    assert found["DocumentReference/nora-visit"]["author"] == "Dana Pretend, MD"
+    assert found["DocumentReference/nora-draft"]["signed"] == "no"
+    kinds = {row["media_type"] for row in found.values()}
+    assert kinds == {"text/plain", "text/html", "application/pdf"}
+    assert {(row["usable"], row["state"]) for row in found.values()} == {("checking", "ready")}
+    waiting = owner.execute("select count(*) as n from job where kind = 'read_document'").fetchone()
+    assert waiting["n"] == len(found) + len(notes(owner, "TEST-02"))
+    (job,) = proof_jobs(owner, requests["nora"])
+    assert job["input"] == {"not_checked": []}
+
+    coded = next(row for ref, row in found.items() if ref.startswith("coded/"))
+    text = desk.files.read(coded["object_key"], coded["key_name"], coded["sha256"]).decode()
+    assert "Patient: Nora Q Example  Born: 03/14/1968" in text
+    assert "Chronic migraine (ICD-10-CM G43.709), active, confirmed, since 2022-05-01" in text
+    assert "Epilepsy" not in text
+    assert "HIT-6 total score: 66 points" in text
+    assert "topiramate 100 MG, stopped, ordered 2024-02-01" in text
+    assert "Allergies\nNone recorded." in text
+
+
+def test_reading_again_adds_only_what_is_new(
+    desk: Desk, requests: Any, owner: Any, ehr: FakeEhr
+) -> None:
+    while run_once(desk):
+        pass
+    before = notes(owner, "TEST-02")
+    read_again(desk, requests["omar"], "again", clinic=clinic(owner))
+    assert run_once(desk)
+    assert notes(owner, "TEST-02") == before
+    ehr.doctor_answers()
+    read_again(desk, requests["omar"], "once more", clinic=clinic(owner), items=["i1"])
+    assert run_once(desk)
+    after = notes(owner, "TEST-02")
+    assert set(after) - set(before) == {"DocumentReference/omar-answer"}
+    assert proof_jobs(owner, requests["omar"])[-1]["input"] == {"items": ["i1"], "not_checked": []}
+
+
+def test_a_note_that_was_a_mistake_is_set_aside(
+    desk: Desk, requests: Any, owner: Any, ehr: FakeEhr
+) -> None:
+    while run_once(desk):
+        pass
+    visit = next(r for r in ehr.rows["DocumentReference"] if r["id"] == "nora-visit")
+    owner.execute("update document set usable = 'yes'")
+    document = notes(owner)["DocumentReference/nora-visit"]["id"]
+    owner.execute("insert into document_page (document_id, patient_id, clinic_id, number, body, cleared, reader) select id, patient_id, clinic_id, 1, 't', true, 't' from document where id = %s", [document])  # fmt: skip
+    owner.execute(
+        """insert into proof (request_id, item_id, patient_id, clinic_id, document_id, page_number, quote, found_by)
+           select request_id, item_id, patient_id, clinic_id, %s, 1, 't', 'code' from item_result where request_id = %s limit 1""",
+        [document, requests["nora"]["id"]],
+    )
+    ehr.put("DocumentReference", visit | {"status": "entered-in-error"})
+    read_again(desk, requests["nora"], "again", clinic=clinic(owner))
+    assert run_once(desk)
+    assert notes(owner)["DocumentReference/nora-visit"]["usable"] == "entered_in_error"
+    assert owner.execute("select from proof where document_id = %s", [document]).fetchone() is None
+
+
+def test_a_corrected_note_replaces_the_older_version(
+    desk: Desk, requests: Any, owner: Any, ehr: FakeEhr
+) -> None:
+    while run_once(desk):
+        pass
+    ehr.note("nora", "nora-draft", "Phone call", "Patient: Nora Example  Born: 03/14/1968\nReports 12 migraine days.")  # fmt: skip
+    read_again(desk, requests["nora"], "again", clinic=clinic(owner))
+    assert run_once(desk)
+    rows = [r for r in owner.execute(NOTES, ["TEST-01"]) if "nora-draft" in r["ehr_ref"]]
+    assert sorted((r["signed"], r["usable"]) for r in rows) == [("no", "entered_in_error"), ("yes", "checking")]  # fmt: skip
+
+
+def test_what_could_not_be_read_is_told(
+    desk: Desk, requests: Any, owner: Any, ehr: FakeEhr
+) -> None:
+    ehr.broken = {"Condition", "Binary"}
+    while run_once(desk):
+        pass
+    (job,) = proof_jobs(owner, requests["nora"])
+    assert job["input"]["not_checked"] == ["Condition", "DocumentReference"]
+    assert len(notes(owner)) == 1
+
+
+def test_a_patient_who_is_not_in_the_ehr(desk: Desk, requests: Any, owner: Any) -> None:
+    owner.execute("update patient set ehr_id = 'by-hand-x', name = 'Someone Else' where ehr_id = 'nora'")  # fmt: skip
+    while run_once(desk):
+        pass
+    assert not notes(owner)
+    assert len(proof_jobs(owner, requests["nora"])[0]["input"]["not_checked"]) == 5
+
+
+def test_staff_can_go_on_when_reading_fails(
+    desk: Desk, requests: Any, owner: Any, monkeypatch: Any
+) -> None:
+    def broken(*_: Any) -> None:
+        raise OSError
+
+    monkeypatch.setattr(record, "read_record", broken)
+    for _ in range(6):
+        assert run_once(desk)
+        owner.execute("update job set run_after = now() where state = 'waiting'")
+    row = owner.execute(
+        """select r.status, array_agg(distinct i.status) as items from request r
+           join item_result i on i.request_id = r.id where r.id = %s group by r.status""",
+        [requests["nora"]["id"]],
+    ).fetchone()
+    assert row == {"status": "needs_review", "items": ["could_not_check"]}
+
+
+def test_nothing_is_left_on_disk_when_saving_fails(
+    desk: Desk, requests: Any, owner: Any, monkeypatch: Any
+) -> None:
+    def broken(*_: Any, **__: Any) -> None:
+        raise OSError
+
+    def files() -> int:
+        return sum(p.is_file() for p in desk.settings.files_dir.rglob("*"))
+
+    before = files()
+    monkeypatch.setattr(record, "add_job", broken)
+    assert run_once(desk)
+    assert files() == before
+    assert not notes(owner)

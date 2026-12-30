@@ -1,12 +1,12 @@
 """Reading the patient's record from the EHR."""
 
-from uuid import UUID
+from prior_auth.ehr.orders import add_due, find_orders
+from prior_auth.ehr.record import fetch_record, gave_up
+from prior_auth.worker.desk import Task
 
-from prior_auth.db import Conn
-from prior_auth.worker.desk import Desk, Task
+__all__ = ["TASKS", "add_due"]
 
-TASKS: dict[str, Task] = {}
-
-
-def add_due(desk: Desk, conn: Conn, clinic: UUID) -> None:
-    """Adds what is due today for one clinic."""
+TASKS: dict[str, Task] = {
+    "find_orders": Task(find_orders),
+    "fetch_record": Task(fetch_record, gave_up),
+}
