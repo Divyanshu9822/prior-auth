@@ -17,7 +17,7 @@ HEADERS = {"User-Agent": "policy-page-checker/1.0", "Accept": "text/html"}
 BODY_STARTS = "LCD Information Document Information"
 RULES_START = "CMS National Coverage Policy"
 BODY_ENDS = "Associated Documents Attachments"
-ROW = re.compile(r"<tr\b[^>]*>(?:(?!</tr>).)*?PublicVersionsView(\d+)\".*?</tr>", re.S)
+VERSION = re.compile(r'PublicVersionsView([0-9]{1,6})"')
 IN_EFFECT = "Currently in Effect"
 LICENSE_BUTTON = 'id="btnAcceptLicense"'
 
@@ -125,13 +125,18 @@ def _policy_text(words: str) -> str:
 
 def _versions(page: str) -> list[PublicVersion]:
     found = []
-    for row in ROW.finditer(page):
-        words = words_of(row.group())
+    # Cut at the row ends first, so even a broken page is read only once.
+    for part in page.split("</tr>")[:-1]:
+        row = part[max(part.find("<tr"), 0) :]
+        version = VERSION.search(row)
+        if not version:
+            continue
+        words = words_of(row)
         dates = re.findall(r"\d{2}/\d{2}/\d{4}", words)
         if len(dates) < 2:
             continue
         starts = datetime.strptime(dates[1], "%m/%d/%Y").date()
-        found.append(PublicVersion(row.group(1), starts, IN_EFFECT in words))
+        found.append(PublicVersion(version.group(1), starts, IN_EFFECT in words))
     if not found:
         raise NotReadable("the list of versions was not found")
     return found

@@ -1,7 +1,9 @@
+import time
+
 import pytest
 
 from prior_auth.policies.compare import changes_between, has_words, marked, split_note
-from prior_auth.policies.pages import NotReadable, read_page, watched
+from prior_auth.policies.pages import NotReadable, _versions, read_page, watched
 from prior_auth.policies.suggest import Item, checked
 from tests.policies.pages import NEW_PAGE, NEW_RULES, OLD_PAGE, OLD_RULES
 
@@ -48,6 +50,14 @@ def test_version_numbers_may_skip() -> None:
 def test_a_strange_page_is_not_trusted(page: str) -> None:
     with pytest.raises(NotReadable):
         read_page(page)
+
+
+@pytest.mark.parametrize("piece", ["<tr>", "<tr", 'PublicVersionsView1"', "PublicVersionsView1"])
+def test_a_huge_page_does_not_hold_the_worker(piece: str) -> None:
+    begin = time.perf_counter()
+    with pytest.raises(NotReadable):
+        _versions(piece * (2_000_000 // len(piece)))
+    assert time.perf_counter() - begin < 5
 
 
 def test_changes_are_full_sentences_with_the_new_words_marked() -> None:
