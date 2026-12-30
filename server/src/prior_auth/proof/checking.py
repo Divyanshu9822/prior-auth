@@ -4,6 +4,8 @@ import re
 from typing import Any
 
 from prior_auth.proof.facts import Fact, Item, Page
+from prior_auth.proof.rules import ChoiceCheck, MedicinesCheck, StatementCheck
+from prior_auth.proof.wording import has_word, quote_on, says, turned
 from prior_auth.requests.quotes import find_words
 
 SHORTEST = 4
@@ -39,13 +41,26 @@ UNITS = {
     "years": r"(?:y|yrs?|years?)",
 }
 DENIES = re.compile(r"\bden(y|ies|ied)\b", re.IGNORECASE)
-
-
-def has_word(text: str, words: list[str]) -> bool:
-    def pattern(word: str) -> str:
-        return re.escape(word.removesuffix("*")) + ("" if word.endswith("*") else r"\b")
-
-    return any(re.search(r"\b" + pattern(word), text, re.IGNORECASE) for word in words)
+DENIALS = ("no", "not", "none", "never", "denies", "denied", "without", "negative")
+# Ways a note tells how a medicine went. Without one of them the result counts as not stated.
+RESULTS = {
+    "no_benefit": [
+        "no benefit", "no help", "not help*", "didn't help", "no relief", "no effect", "no response",
+        "no improvement", "not improve*", "not respond*", "not work*", "didn't work", "not effective",
+        "without benefit", "without enough", "without relief", "without improvement", "without effect",
+        "ineffective", "not enough", "inadequate*", "insufficient*", "minimal", "little", "lack of",
+        "fail*", "unsuccessful*", "stopped working",
+    ],
+    "side_effects": [
+        "side effect*", "adverse", "intoler*", "not tolerat*", "couldn't tolerate", "reaction*",
+        "due to", "because of", "caused", "allerg*", "rash", "drows*", "dizz*", "fatigue", "sedat*",
+        "nausea", "weight gain", "hypotens*", "bradycard*", "tingl*", "fog*",
+    ],
+    "cannot_take": [
+        "contraindicat*", "cannot", "can't", "can not", "not take", "avoid*", "not a candidate",
+        "unsafe", "not safe", "not suitable", "allerg*",
+    ],
+}  # fmt: skip
 
 
 def holds_number(quote: str, number: float) -> bool:
@@ -91,9 +106,10 @@ def _check(item: Item, pages: list[Page], shown: set[int], row: Any) -> Fact | N
     if not isinstance(row, dict) or row.get("page") not in shown:
         return None
     page = pages[row["page"] - 1]
-    quote = find_words(page.body, str(row.get("quote", "")))
-    if not quote or not SHORTEST <= len(quote) <= LONGEST:
+    found = quote_on(page.body, str(row.get("quote", "")))
+    if not found or not SHORTEST <= len(found[0]) <= LONGEST:
         return None
+    quote, lead = found
     details = {name: value for name, value in row.items() if name not in ("page", "quote")}
     if "lasted" in details:
         _keep_real_length(details, quote)
@@ -110,7 +126,37 @@ def _check(item: Item, pages: list[Page], shown: set[int], row: Any) -> Fact | N
         return None
     if "name" in details and not find_words(quote.lower(), str(details["name"]).lower()):
         return None
-    return Fact(page, quote, details)
+    if details.get("outcome") in RESULTS and not has_word(quote, RESULTS[details["outcome"]]):
+        details["outcome"] = "not_stated"
+    return Fact(page, quote, details, _is_doubtful(item, details, quote, lead + quote))
+
+
+def _is_doubtful(item: Item, details: dict[str, Any], quote: str, sentence: str) -> bool:
+    """True when the quote is real but may say something else than the AI made of it."""
+    match item.check:
+        case ChoiceCheck(meets=meets, said=said):
+            choice = str(details.get("choice"))
+            return choice in meets and not says_choice(quote, sentence, said.get(choice, []))
+        case StatementCheck(words=words) if not says(sentence, words):
+            return True
+    number = details.get("number")
+    if number is None:
+        return False
+    whole = "|".join(re.escape(text) for text in _written(float(number)))
+    alone = rf"(?<![\w.])(?:{whole})(?![\w]|\.\d)"
+    return turned(sentence, alone, only_limits=isinstance(item.check, MedicinesCheck))
+
+
+def says_choice(quote: str, sentence: str, words: list[str]) -> bool:
+    """Words such as "no" show an answer by themselves. Any other must not have a "no" before it."""
+    denials = [word for word in words if word in DENIALS]
+    rest = [word for word in words if word not in DENIALS]
+    return has_word(quote, denials) or (has_word(quote, rest) and says(sentence, rest))
+
+
+def _written(number: float) -> list[str]:
+    small = number.is_integer() and 0 <= number < len(SMALL)
+    return [f"{number:g}", f"{number:,.0f}", *([SMALL[int(number)]] if small else [])]
 
 
 def _keep_real_length(details: dict[str, Any], quote: str) -> None:

@@ -42,12 +42,16 @@ class DropCheck(Asked):
 
 
 class ChoiceCheck(Asked):
-    """One of a few answers. An answer that neither meets nor fails is left to a person."""
+    """One of a few answers. An answer that neither meets nor fails is left to a person.
+
+    `said` lists the words that show an answer. An answer that meets the rule counts only when the
+    quote has one of them, so the AI's own reading is never enough."""
 
     type: Literal["choice"]
     choices: Annotated[dict[str, str], Field(min_length=1, max_length=8)]
     meets: Few
     fails: Few = []
+    said: Annotated[dict[str, Few], Field(max_length=8)] = {}
     newest_only: bool = False
 
 

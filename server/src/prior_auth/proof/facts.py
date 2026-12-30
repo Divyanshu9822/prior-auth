@@ -42,3 +42,9 @@ class Fact:
     page: Page
     quote: str
     details: dict[str, Any]
+    # The words around the quote may turn its meaning, such as "denies" or "fewer than".
+    doubt: bool = False
+
+    @property
+    def counts(self) -> bool:
+        return self.page.counts and not self.doubt

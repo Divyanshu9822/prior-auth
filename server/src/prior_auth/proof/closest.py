@@ -2,8 +2,8 @@
 
 import re
 
-from prior_auth.proof.checking import has_word
 from prior_auth.proof.facts import Item, Page
+from prior_auth.proof.wording import has_word
 
 ORDINARY = {"about", "after", "before", "between", "month", "other", "their", "there", "treatment", "treatments", "which", "years"}  # fmt: skip
 

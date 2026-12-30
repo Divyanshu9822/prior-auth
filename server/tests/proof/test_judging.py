@@ -207,3 +207,50 @@ def test_values_never_use_the_ais_own_words() -> None:
     )  # fmt: skip
     assert shown_value(wanted.check, kept["three_months"][0]) == "3 years"
     assert shown_value(None, kept["three_months"][0]) == "Headaches for three years"
+
+
+HOURS = {"unit": "hours", "since_year": None, "since_month": None}
+
+
+@pytest.mark.parametrize(
+    ("key", "body", "quote", "said", "expected"),
+    [
+        ("headache_days", "Denies 18 headache days a month.", "18 headache days a month", {"number": 18}, "unclear"),
+        ("headache_days", "Fewer than 15 headache days a month.", "15 headache days a month", {"number": 15}, "unclear"),
+        ("headache_days", "Up to 18 headache days a month.", "Up to 18 headache days a month", {"number": 18}, "unclear"),
+        ("headache_days", "No nausea. 18 headache days a month.", "18 headache days a month", {"number": 18}, "found"),
+        ("migraine_hours", "Each migraine lasts 2.4 hours.", "4 hours", {"lasted": 4} | HOURS, "missing"),
+        ("migraine_hours", "Migraines last less than 4 hours.", "last less than 4 hours", {"lasted": 4} | HOURS, "unclear"),
+        ("dose", "Plan: 1155 units over 31 sites", "155 units over 31 sites", {"number": 155}, "missing"),
+        ("dose", "1155 was a typing mistake. Plan: 155 units over 31 sites", "155 units over 31 sites", {"number": 155}, "found"),
+        ("pain", "Visit note. Pain is mild.", "Pain is mild", {"choice": "severe"}, "unclear"),
+        ("pain", "The pain is not severe.", "pain is not severe", {"choice": "severe"}, "unclear"),
+        ("pain", "Pain is 8 out of 10.", "Pain is 8 out of 10", {"choice": "severe"}, "found"),
+        ("pain", "Pain is 3 out of 10.", "Pain is 3 out of 10", {"choice": "severe"}, "unclear"),
+        ("cgrp", "Now taking erenumab monthly.", "Now taking erenumab monthly", {"choice": "never"}, "unclear"),
+        ("nothing_against", "Has a nerve disease, a clotting disorder, an allergy to Botox and a skin infection.",
+         "Has a nerve disease, a clotting disorder, an allergy to Botox and a skin infection", {"choice": "none"}, "unclear"),
+        ("signs", "No throbbing, no nausea.", "No throbbing, no nausea", {}, "unclear"),
+        ("signs", "Denies throbbing pain, nausea or sensitivity to light.", "throbbing pain, nausea or sensitivity to light", {}, "unclear"),
+        ("signs", "Throbbing pain without nausea.", "Throbbing pain without nausea", {}, "unclear"),
+        ("product", "No Botox is planned.", "No Botox is planned", {}, "unclear"),
+    ],
+)  # fmt: skip
+def test_words_that_turn_a_finding(
+    key: str, body: str, quote: str, said: dict[str, Any], expected: str
+) -> None:
+    assert status(key, (page(body), {"quote": quote} | said)) == expected
+
+
+def test_a_medicine_that_helped_never_counts_as_failed() -> None:
+    rows = [(page(f"{name} 10 weeks, helped a lot"), medicine(name, "no_benefit")) for name in ("Amitriptyline", "Metoprolol")]  # fmt: skip
+    assert status("two_medicines", *rows) == "unclear"
+
+
+def test_before_and_after_cannot_be_swapped_on_one_page() -> None:
+    one = page("Now 14 migraine days. In spring there were 6 migraine days.")
+    swapped = [
+        (one, {"quote": "14 migraine days", "number": 14, "when": "before"}),
+        (one, {"quote": "6 migraine days", "number": 6, "when": "after"}),
+    ]
+    assert status("migraine_days_down", *swapped) == "unclear"

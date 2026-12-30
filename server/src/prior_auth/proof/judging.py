@@ -4,7 +4,6 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Literal
 
-from prior_auth.proof.checking import has_word
 from prior_auth.proof.facts import Fact
 from prior_auth.proof.rules import (
     Check,
@@ -14,12 +13,14 @@ from prior_auth.proof.rules import (
     NumberCheck,
     StatementCheck,
 )
+from prior_auth.proof.wording import has_word, says
 
 type Status = Literal["found", "not_met", "unclear", "missing", "could_not_check"]
 
 DAYS = {"hours": 1 / 24, "days": 1.0, "weeks": 7.0, "months": 30.4375, "years": 365.25}
 ALMOST = 0.02  # 2 months count as 60 days, 8 weeks as 56. Neither should fail over a rounding.
 LONGEST_VALUE = 120
+EARLIER = ["before", "baseline", "prior", "previous*", "initial*", "from", "was", "were", "had"]
 OUTCOMES = {
     "no_benefit": "did not help",
     "side_effects": "stopped because of side effects",
@@ -40,16 +41,19 @@ def judge(check: Check | None, facts: list[Fact]) -> Verdict:
         return Verdict("missing")
     if check is None:
         return Verdict("unclear", facts)
-    good = [fact for fact in facts if fact.page.counts]
+    good = [fact for fact in facts if fact.counts]
     if not good:
         return Verdict("unclear", facts)
     verdict = _weigh(check, good)
+    if verdict.status == "not_met" and any(fact.doubt for fact in facts):
+        return Verdict("unclear", facts)
     if verdict.status != "found":
         return verdict
-    if not all(has_word(" ".join(f.quote for f in verdict.proof), group) for group in check.needs):
+    told = says if isinstance(check, StatementCheck) else has_word
+    if not all(told(". ".join(f.quote for f in verdict.proof), group) for group in check.needs):
         return Verdict("unclear", verdict.proof)
     newest = max(fact.page.day for fact in verdict.proof)
-    doubtful = [f for f in facts if not f.page.counts and f.page.day >= newest]
+    doubtful = [f for f in facts if not f.counts and f.page.day >= newest]
     if (
         doubtful
         and isinstance(check, NumberCheck | ChoiceCheck)
@@ -125,6 +129,9 @@ def _drop(check: DropCheck, facts: list[Fact]) -> Verdict:
         return Verdict("unclear", facts)
     starts, ends = (_numbers(group) for group in (before, after))
     if len(starts) > 1 or len(ends) > 1 or min(starts) <= 0:
+        return Verdict("unclear", [*before, *after])
+    # On one page, or on a later one, the count from before has to be named as such.
+    if before[0].page.day >= after[0].page.day and not has_word(before[0].quote, EARLIER):
         return Verdict("unclear", [*before, *after])
     down = 100 * (1 - min(ends) / min(starts))
     return Verdict("found" if down >= check.percent else "not_met", [before[0], after[0]])

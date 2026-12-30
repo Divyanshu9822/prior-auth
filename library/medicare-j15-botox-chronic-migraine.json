@@ -110,6 +110,10 @@
         },
         "meets": ["moderate", "severe"],
         "fails": ["mild"],
+        "said": {
+          "moderate": ["moderate*", "4/10", "4 out of 10", "4 of 10", "5/10", "5 out of 10", "5 of 10", "6/10", "6 out of 10", "6 of 10"],
+          "severe": ["severe*", "debilitating", "disabling", "7/10", "7 out of 10", "7 of 10", "8/10", "8 out of 10", "8 of 10", "9/10", "9 out of 10", "9 of 10", "10/10", "10 out of 10", "10 of 10"]
+        },
         "newest_only": true
       }
     },
@@ -163,6 +167,10 @@
           "current": "uses one now or will start one"
         },
         "meets": ["never", "past"],
+        "said": {
+          "never": ["no", "not", "never", "none", "denies", "without"],
+          "past": ["past", "previous*", "prior", "former*", "stopped", "tried", "failed", "discontinued", "used", "was", "took"]
+        },
         "words": ["cgrp", "erenumab", "aimovig", "galcanezumab", "emgality", "fremanezumab", "ajovy", "eptinezumab", "vyepti", "atogepant", "qulipta", "rimegepant", "nurtec"]
       }
     },
@@ -250,6 +258,9 @@
           "has_one": "the patient has one"
         },
         "meets": ["none"],
+        "said": {
+          "none": ["no", "not", "none", "never", "denies", "denied", "without", "negative"]
+        },
         "words": ["neuromuscular", "nerve", "muscle", "myasthenia", "clotting", "bleeding", "coagul*", "allerg*", "infect*", "skin"],
         "needs": [
           ["neuromuscular", "nerve", "muscle", "myasthenia"],
