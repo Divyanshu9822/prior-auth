@@ -3,6 +3,7 @@
 from uuid import UUID, uuid4
 
 from prior_auth.db import Conn, lock_record
+from prior_auth.ehr.adapters import CODED, NOTES
 from prior_auth.proof.asking import INSTRUCTIONS
 from prior_auth.proof.search import search
 from prior_auth.proof.store import Saver, lock_request, looked_in, open_items, pages_of
@@ -16,6 +17,25 @@ def _about(job: Job) -> tuple[UUID, UUID, list[UUID] | None]:
         raise ValueError("this job names no request")
     chosen = job.input.get("items")
     return job.request_id, job.patient_id, [UUID(item) for item in chosen] if chosen else None
+
+
+def _never_read(conn: Conn, job: Job) -> list[str]:
+    """Parts of the EHR's record that nobody could read. A search that a new file started has to know
+    them too, or it would call something missing that may be in an unread part."""
+    if "not_checked" in job.input:
+        return [str(kind) for kind in job.input["not_checked"]]
+    last = conn.execute(
+        """select kind, input from job
+           where request_id = %s and (kind = 'fetch_record' and state = 'failed'
+             or kind = 'find_proof' and input ? 'not_checked')
+           order by created_at desc limit 1""",
+        [job.request_id],
+    ).fetchone()
+    if not last:
+        return []
+    if last["kind"] == "fetch_record":
+        return sorted([*CODED, NOTES])
+    return [str(kind) for kind in last["input"]["not_checked"]]
 
 
 def find_proof(desk: Desk, job: Job) -> None:
@@ -46,7 +66,7 @@ def find_proof(desk: Desk, job: Job) -> None:
                    values (%s, %s, %s, %s, %s, %s, %s)""",
                 [run, job.id, job.attempt, desk.ai.model, INSTRUCTIONS, found.seconds, found.refused],
             )  # fmt: skip
-        not_checked = [str(kind) for kind in job.input.get("not_checked", [])]
+        not_checked = _never_read(conn, job)
         unread = found.unread if found else []
         looked, gaps = looked_in(pages, unread, not_checked), bool(not_checked or unread)
         saver = Saver(conn, request, patient, job.clinic_id, run)

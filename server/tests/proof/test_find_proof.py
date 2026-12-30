@@ -338,6 +338,27 @@ def test_pages_the_time_was_too_short_for_are_told(
     assert case.one("select state from job where kind = 'find_proof'")["state"] == "done"
 
 
+@pytest.mark.parametrize(
+    ("state", "details", "parts"),
+    [("done", {"not_checked": ["Condition"]}, 1), ("failed", None, 5)],
+)
+def test_a_new_file_does_not_hide_what_the_ehr_never_gave(
+    case: Case, state: str, details: dict[str, Any] | None, parts: int
+) -> None:
+    case.owner.execute(
+        """insert into job (kind, same_work_key, clinic_id, patient_id, request_id, input, state)
+           values (%s, 'earlier', %s, %s, %s, %s, %s)""",
+        [
+            "find_proof" if details else "fetch_record", case.clinic, case.patient, case.request,
+            Jsonb(details or {}), state,
+        ],
+    )  # fmt: skip
+    case.page("Nothing about it here")
+    case.search()
+    assert case.item("pain")["status"] == "could_not_check"
+    assert len([p for p in case.item("pain")["looked_in"] if p.startswith("Not read")]) == parts
+
+
 def test_a_note_withdrawn_during_the_search_is_not_used(
     case: Case, ai: FakeAi, monkeypatch: pytest.MonkeyPatch
 ) -> None:
