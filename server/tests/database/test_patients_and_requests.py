@@ -142,33 +142,68 @@ def test_working_days_skip_weekends_and_holidays(caller: Caller) -> None:
     assert row["n"] == 3
 
 
-def test_retention_removes_a_patient_and_everything_about_them(caller: Caller) -> None:
+def long_closed(caller: Caller) -> None:
     caller.conn.execute("reset role")
+    caller.conn.execute("update clinic set keep_days = 365")
     caller.conn.execute(
-        """insert into job (same_work_key, kind, clinic_id, patient_id, request_id)
-           select 'k', 'find_proof', clinic_id, patient_id, id from request where id = %s""",
-        [caller.ids["mary_request"]],
+        "update request set status = 'closed' where patient_id = %s", [caller.ids["mary"]]
     )
+    caller.conn.execute(
+        "update request set closed_at = now() - interval '2 years' where patient_id = %s",
+        [caller.ids["mary"]],
+    )
+
+
+def test_retention_removes_only_through_the_rule(caller: Caller) -> None:
+    left = "select from {table} where patient_id = %s"
+    start = "select start_removal('{mary}') as files"
     caller.become("retention")
-    for table in (
-        "proof",
-        "item_result",
-        "job",
-        "package",
-        "document_page",
-        "document",
-        "stored_file",
-    ):
-        key = (
-            "request_id = '{mary_request}'"
-            if table in ("proof", "item_result", "job")
-            else "patient_id = '{mary}'"
-        )
-        assert (
-            not caller.is_refused(f"delete from {table} where {key} and true") or table == "package"
-        )
-    assert caller.run("delete from request where id = '{mary_request}'")
-    assert caller.run("delete from patient where id = '{mary}'")
+    row = caller.conn.execute(start.format(**caller.ids)).fetchone()
+    assert row
+    assert row["files"] is None
+    long_closed(caller)
+    caller.become("retention")
+    assert caller.is_refused(start, history=False)
+    caller.leave_history()
+    row = caller.conn.execute(start.format(**caller.ids)).fetchone()
+    assert row
+    assert len(row["files"]) >= 3
+    done = "select finish_removal(%s, %s::uuid[]) as gone"
+    some = caller.conn.execute(done, [caller.ids["mary"], row["files"][1:]]).fetchone()
+    assert some == {"gone": False}
+    rest = caller.conn.execute(done, [caller.ids["mary"], row["files"]]).fetchone()
+    assert rest == {"gone": True}
+    caller.conn.execute("set constraints all immediate")
+    caller.conn.execute("reset role")
+    for table in ("request", "proof", "item_result", "document", "stored_file", "job", "package"):
+        query = left.format(table=table)
+        assert caller.conn.execute(query, [caller.ids["mary"]]).fetchone() is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "delete from proof",
+        "delete from request where id = '{mary_request}'",
+        "delete from patient where id = '{mary}'",
+        "select from patient",
+        "select from document_page",
+        "update stored_file set state = 'removing'",
+        "update clinic set keep_days = 365",
+    ],
+)
+def test_retention_touches_no_table_itself(caller: Caller, command: str) -> None:
+    long_closed(caller)
+    caller.become("retention")
+    assert caller.is_refused(command)
+
+
+def test_retention_stays_in_its_clinic(caller: Caller) -> None:
+    long_closed(caller)
+    caller.become("retention")
+    caller._set("app.clinic_id", caller.ids["other_clinic"])
+    row = caller.conn.execute("select start_removal(%s) as files", [caller.ids["mary"]]).fetchone()
+    assert row == {"files": None}
 
 
 def test_nothing_is_settled_without_signed_proof(caller: Caller) -> None:

@@ -3,7 +3,7 @@
 --   app_api        acts for a signed-in person
 --   app_worker     finds proof and builds packages, for one clinic at a time
 --   app_reader     turns files into text, nothing else
---   app_retention  removes patient data when the hospital's rule says so
+--   app_retention  removes patient data when the clinic's rule says so, only through the functions below
 
 grant usage on schema public to app_api, app_worker, app_reader, app_retention;
 
@@ -147,9 +147,7 @@ begin
   foreach t in array array['patient', 'request', 'stored_file', 'document', 'document_page', 'item_result', 'proof', 'doctor_question', 'doctor_question_item', 'package', 'submission', 'decision'] loop
     execute format('alter table %I enable row level security', t);
     execute format('create policy staff_read on %I for select to app_api using (clinic_id = (select my_clinic()) and (select i_am(''specialist'', ''manager'')))', t);
-    execute format('create policy retention on %I to app_retention using (clinic_id = (select job_clinic()))', t);
     execute format('grant select on %I to app_api', t);
-    execute format('grant select, delete on %I to app_retention', t);
   end loop;
   foreach t in array array['patient', 'request', 'stored_file', 'document', 'document_page', 'item_result', 'proof', 'doctor_question', 'doctor_question_item', 'package'] loop
     execute format('create policy worker_read on %I for select to app_worker using (clinic_id = (select job_clinic()))', t);
@@ -164,7 +162,7 @@ grant update (status, planned_on, round, region, approval_needed, approval_reaso
 grant update (status, settled_by, settled_at, settle_note, before_settling) on item_result to app_api;
 grant update (state, decided_by, decided_at) on proof to app_api;
 grant update (outcome, document_id, closed_at, closed_by) on doctor_question_item to app_api;
-grant update (state) on stored_file to app_api, app_worker, app_reader, app_retention;
+grant update (state) on stored_file to app_api, app_worker, app_reader;
 grant update (usable) on document to app_api;
 
 do $$
@@ -380,18 +378,74 @@ end $$;
 revoke all on function update_ehr_note, reopen_withdrawn from public;
 grant execute on function update_ehr_note, reopen_withdrawn to app_worker;
 
+-- Removing patients. The clean-up reads and deletes no table itself. It can only ask for what the clinic's rule allows.
+-- A patient is outdated when every request closed long enough ago. No rule means never.
+create function is_outdated(wanted uuid) returns boolean language sql stable security definer set search_path = public, pg_temp
+begin atomic
+  select exists (select from patient p join clinic c on c.id = p.clinic_id
+    where p.id = wanted and c.id = job_clinic() and c.keep_days is not null and not exists (select from request r
+      where r.patient_id = p.id and (r.status <> 'closed' or coalesce(r.closed_at, r.created_at) >= now() - make_interval(days => c.keep_days))));
+end;
+
+-- Files marked as removing are left from a removal that stopped halfway.
+create function removals_due() returns setof uuid language sql stable security definer set search_path = public, pg_temp
+begin atomic
+  select p.id from patient p where p.clinic_id = job_clinic()
+    and (is_outdated(p.id) or exists (select from stored_file f where f.patient_id = p.id and f.state = 'removing'));
+end;
+
+-- Returns the files to delete from disk, or null when there is nothing to do. New requests wait for the lock on the patient,
+-- so the rule is checked again once nothing can change. A job that is saving right now makes the removal wait a day.
+create function start_removal(wanted uuid) returns uuid[] language plpgsql security definer set search_path = public, pg_temp as $$
+declare outdated boolean;
+begin
+  perform from patient where id = wanted and clinic_id = job_clinic() for update;
+  if not found then return null; end if;
+  outdated := is_outdated(wanted) and not exists (select from job where patient_id = wanted and state = 'running' and lease_until > now());
+  if outdated then
+    delete from doctor_question_item where patient_id = wanted;
+    delete from doctor_question where patient_id = wanted;
+    delete from proof where patient_id = wanted;
+    delete from item_result where patient_id = wanted;
+    delete from decision where request_id in (select id from request where patient_id = wanted);
+    delete from submission where request_id in (select id from request where patient_id = wanted);
+    delete from package where patient_id = wanted;
+    delete from document_page where patient_id = wanted;
+    delete from document where patient_id = wanted;
+    delete from job where patient_id = wanted;
+    delete from request where patient_id = wanted;
+    update stored_file set state = 'removing' where patient_id = wanted;
+  end if;
+  return (select case when outdated or count(*) > 0 then coalesce(array_agg(object_key), '{}') end
+    from stored_file where patient_id = wanted and state = 'removing');
+end $$;
+
+-- Call with the files that are gone from disk. Returns whether the patient is gone too. A request made since then keeps them.
+create function finish_removal(wanted uuid, files uuid[]) returns boolean language plpgsql security definer set search_path = public, pg_temp as $$
+declare had_files boolean;
+begin
+  perform from patient where id = wanted and clinic_id = job_clinic() for update;
+  if not found then return false; end if;
+  delete from stored_file where patient_id = wanted and state = 'removing' and object_key = any (files);
+  had_files := found;
+  delete from patient where id = wanted and (had_files or is_outdated(wanted))
+    and not exists (select from request where patient_id = wanted) and not exists (select from stored_file where patient_id = wanted);
+  return found;
+end $$;
+
+revoke all on function is_outdated, removals_due, start_removal, finish_removal from public;
+grant execute on function removals_due, start_removal, finish_removal to app_retention;
+
 -- Queue. Jobs hold ids, never patient details.
 
 grant select, insert on job to app_api, app_worker;
 grant select on job to app_reader;
-grant select, delete on job to app_retention;
 grant update (state, attempt, run_after, claim, lease_until, error_code) on job to app_worker, app_reader;
 alter table job enable row level security;
 create policy staff_add on job for insert to app_api with check (clinic_id = (select my_clinic()) and (select i_am('specialist')));
 create policy staff_read on job for select to app_api using (clinic_id = (select my_clinic()) and (select i_am('specialist', 'manager')));
 create policy worker on job to app_worker using (kind <> 'read_document') with check (true);
 create policy reader on job to app_reader using (kind = 'read_document');
-create policy retention on job to app_retention using (clinic_id = (select job_clinic()));
 grant select on ai_run to app_worker;
 
 -- Checklists of the person's own clinic. Everyone signed in can read. Specialists and managers draft, a manager who did
@@ -483,8 +537,6 @@ grant update (name, active) on app_user to app_api;
 grant select, delete on user_role to app_api;
 grant select on clinic, instance to app_api, app_worker, app_reader;
 alter table clinic enable row level security;
-grant select on clinic to app_retention;
-create policy retention on clinic for select to app_retention using (id = (select job_clinic()));
 -- How long patient data is kept is as serious as who may see it, so both need the password again.
 grant update (remind_after_days, keep_days) on clinic to app_api;
 create policy admin_change on clinic for update to app_api
@@ -574,6 +626,10 @@ end $$;
 -- A new try is made by a function that runs as the owner, so it is checked for everyone too.
 create constraint trigger recorded_try after insert on request deferrable initially deferred
   for each row when (new.previous_request_id is not null) execute function must_be_recorded();
+
+-- Removal runs as the owner too.
+create constraint trigger recorded_removal after delete on request deferrable initially deferred for each row execute function must_be_recorded();
+create constraint trigger recorded_removal after delete on patient deferrable initially deferred for each row execute function must_be_recorded();
 
 -- Sign-ins and passwords go through functions that run as the owner, so these are checked for everyone.
 create constraint trigger recorded after insert or delete on session deferrable initially deferred for each row execute function must_be_recorded();

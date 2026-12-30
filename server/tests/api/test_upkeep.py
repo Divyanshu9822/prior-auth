@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import psycopg
 import pytest
@@ -85,6 +85,70 @@ def test_only_long_closed_patients_are_deleted(removal: Removal, owner: Owner) -
     kept = "select count(*) from audit_event where patient_id = %s and action = 'patient_removed'"
     assert one(owner, kept, old) == 1
     assert removal.run_once() == 0
+
+
+def long_closed(owner: Owner) -> UUID:
+    owner.execute("update clinic set keep_days = 365")
+    old: UUID = one(owner, "select patient_id from request where status = 'approved' limit 1")
+    owner.execute("update request set status = 'closed' where patient_id = %s", [old])
+    owner.execute(
+        "update request set closed_at = now() - interval '2 years' where patient_id = %s", [old]
+    )
+    return old
+
+
+NEW_REQUEST = """insert into request (clinic_id, patient_id, treatment, region, round, status)
+  select clinic_id, id, 'new', 'J15', 'first', 'needs_review' from patient where id = %s"""
+
+
+def test_a_request_started_meanwhile_keeps_its_patient(removal: Removal, owner: Owner) -> None:
+    old, start = long_closed(owner), removal.remove
+
+    def later(clinic: UUID, patient: UUID) -> bool:
+        owner.execute(NEW_REQUEST, [patient])
+        return start(clinic, patient)
+
+    removal.remove = later  # type: ignore[method-assign]
+    before = one(owner, "select count(*) from proof")
+    assert removal.run_once() == 0
+    assert one(owner, "select count(*) from request where patient_id = %s", old) == 2
+    assert one(owner, "select count(*) from proof") == before
+
+
+@pytest.mark.parametrize("asked_again", [False, True])
+def test_a_removal_that_stopped_is_finished(
+    removal: Removal, owner: Owner, monkeypatch: Any, asked_again: bool
+) -> None:
+    old = long_closed(owner)
+    files = "select count(*) from stored_file where patient_id = %s"
+    count = one(owner, files, old)
+    assert count
+
+    def broken(*_: Any) -> None:
+        raise PermissionError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(DiskFiles, "remove", broken)
+        assert removal.run_once() == 0
+    assert one(owner, files + " and state = 'removing'", old) == count
+    assert one(owner, "select count(*) from document where patient_id = %s", old) == 0
+    if asked_again:
+        owner.execute(NEW_REQUEST, [old])
+    assert removal.run_once() == (0 if asked_again else 1)
+    assert one(owner, files, old) == 0
+    assert one(owner, "select count(*) from patient where id = %s", old) == asked_again
+
+
+def test_a_job_still_saving_makes_the_removal_wait(removal: Removal, owner: Owner) -> None:
+    old = long_closed(owner)
+    owner.execute(
+        """insert into job (kind, same_work_key, clinic_id, patient_id, state, lease_until)
+           select 'fetch_record', 'k', clinic_id, id, 'running', now() + interval '5 minutes' from patient where id = %s""",
+        [old],
+    )
+    assert removal.run_once() == 0
+    owner.execute("update job set lease_until = now() where same_work_key = 'k'")
+    assert removal.run_once() == 1
 
 
 @pytest.mark.parametrize(("planned", "after"), [(150, "closed"), (5, "approved")])

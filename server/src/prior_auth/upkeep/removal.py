@@ -16,28 +16,10 @@ log = logging.getLogger(__name__)
 
 EVERY = timedelta(days=1).total_seconds()
 
-# A patient goes only when every request about them closed long enough ago.
-OUTDATED = """
-select r.patient_id as id from request r join clinic c on c.id = r.clinic_id
-where c.keep_days is not null
-group by r.patient_id, c.keep_days
-having bool_and(r.status = 'closed')
-  and max(coalesce(r.closed_at, r.created_at)) < now() - make_interval(days => c.keep_days)
-"""
-
-# In this order, so nothing ever points to a row that is gone.
-BY_REQUEST = (
-    "doctor_question_item",
-    "doctor_question",
-    "proof",
-    "item_result",
-    "decision",
-    "submission",
-)
-BY_PATIENT = ("package", "document_page", "document", "job", "request", "stored_file")
-
 
 class Removal:
+    """The database decides which patients are old enough, and deletes their rows itself."""
+
     def __init__(self, pool: Pool, files: FileStore, history_key: bytes) -> None:
         self.pool, self.files, self.history_key = pool, files, history_key
 
@@ -51,34 +33,36 @@ class Removal:
         for clinic in clinics:
             with self.pool.connection() as conn:
                 enter(conn, clinic)
-                patients = [row["id"] for row in conn.execute(OUTDATED).fetchall()]
-            for patient in patients:
-                self.remove(clinic, patient)
-            removed += len(patients)
+                due = [row["id"] for row in conn.execute("select removals_due() as id").fetchall()]
+            for patient in due:
+                try:
+                    removed += self.remove(clinic, patient)
+                except Exception as error:
+                    # One patient whose files cannot be deleted must not keep all the others.
+                    log.error("%s while removing a patient", type(error).__name__)
         return removed
 
-    def remove(self, clinic: UUID, patient: UUID) -> None:
-        """The files go first and the rows last, so a stop in between is finished the next day."""
+    def remove(self, clinic: UUID, patient: UUID) -> bool:
+        """The medical rows go first, then the files, then what pointed to them. A stop in between is
+        finished the next day."""
         with self.pool.connection() as conn:
             enter(conn, clinic)
-            names = conn.execute(
-                "update stored_file set state = 'removing' where patient_id = %s returning object_key",
-                [patient],
-            ).fetchall()
+            row = conn.execute("select start_removal(%s) as files", [patient]).fetchone()
+            files: list[UUID] | None = row["files"] if row else None
+            if files is None:
+                return False
             self._note(conn, "request", "patient_removal_started", clinic, patient)
-        for row in names:
-            self.files.remove(row["object_key"])
+        for name in files:
+            self.files.remove(name)
         with self.pool.connection() as conn:
             enter(conn, clinic)
-            for table in BY_REQUEST:
-                conn.execute(
-                    f"delete from {table} where request_id in (select id from request where patient_id = %s)",  # noqa: S608
-                    [patient],
-                )
-            for table in BY_PATIENT:
-                conn.execute(f"delete from {table} where patient_id = %s", [patient])  # noqa: S608
-            conn.execute("delete from patient where id = %s", [patient])
-            self._note(conn, "request", "patient_removed", clinic, patient)
+            row = conn.execute(
+                "select finish_removal(%s, %s::uuid[]) as gone", [patient, files]
+            ).fetchone()
+            gone = bool(row and row["gone"])
+            action = "patient_removed" if gone else "old_files_removed"
+            self._note(conn, "request", action, clinic, patient)
+        return gone
 
     def _note(
         self, conn: Conn, area: Literal["request", "account"], action: str,
