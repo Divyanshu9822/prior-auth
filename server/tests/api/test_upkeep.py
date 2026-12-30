@@ -1,5 +1,6 @@
 """Clinic settings, approvals that ran out, and deleting old patients."""
 
+import os
 from collections.abc import Iterator
 from typing import Any
 from uuid import UUID, uuid4
@@ -149,6 +150,26 @@ def test_a_job_still_saving_makes_the_removal_wait(removal: Removal, owner: Owne
     assert removal.run_once() == 0
     owner.execute("update job set lease_until = now() where same_work_key = 'k'")
     assert removal.run_once() == 1
+
+
+def test_files_no_row_knows_are_removed(removal: Removal, owner: Owner) -> None:
+    """A worker that is killed while saving leaves its files and none of its rows."""
+    lost, young, known = uuid4(), uuid4(), uuid4()
+    for name in (lost, young, known):
+        removal.files.save(name, b"page")
+    owner.execute(
+        """insert into stored_file (clinic_id, patient_id, kind, object_key, media_type, bytes, sha256, key_name, state)
+           select clinic_id, id, 'document', %s, 'application/pdf', 4, 'x', 'k1', 'ready' from patient limit 1""",
+        [known],
+    )
+    assert isinstance(removal.files, DiskFiles)
+    for name in (lost, known):
+        os.utime(removal.files._path(name), (0, 0))
+    removal.run_once()
+    assert not removal.files.exists(lost)
+    assert removal.files.exists(young)
+    assert removal.files.exists(known)
+    assert one(owner, "select count(*) from audit_event where action = 'unknown_files_removed:1'")
 
 
 @pytest.mark.parametrize(("planned", "after"), [(150, "closed"), (5, "approved")])

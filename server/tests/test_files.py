@@ -1,4 +1,7 @@
 import hashlib
+import os
+import time
+from datetime import timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -60,3 +63,18 @@ def test_new_key_for_new_files_and_old_files_still_open(files: DiskFiles, tmp_pa
     later.save(new, TEXT)
     assert later.key_name == "k2"
     assert later.read(old, "k1", SUM) == later.read(new, "k2", SUM) == TEXT
+
+
+def test_old_files_and_drafts_are_listed(files: DiskFiles) -> None:
+    old, draft, new = uuid4(), uuid4(), uuid4()
+    for name in (old, draft, new):
+        files.save(name, TEXT)
+    day_ago = time.time() - 90_000
+    for path in on_disk(files):
+        if path.name == draft.hex:
+            path = path.rename(path.with_suffix(".new"))
+        if path.stem != new.hex:
+            os.utime(path, (day_ago, day_ago))
+    assert set(files.older_than(timedelta(days=1))) == {old, draft}
+    files.remove(draft)
+    assert len(on_disk(files)) == 2

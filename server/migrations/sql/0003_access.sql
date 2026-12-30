@@ -433,8 +433,13 @@ begin
   return found;
 end $$;
 
-revoke all on function is_outdated, removals_due, start_removal, finish_removal from public;
-grant execute on function removals_due, start_removal, finish_removal to app_retention;
+-- Which of these names no row knows, in any clinic. With no files known at all, this is more likely the wrong database.
+create function unknown_files(names uuid[]) returns setof uuid language sql stable security definer set search_path = public, pg_temp
+begin atomic
+  select name from unnest(names) name where exists (select from stored_file) and not exists (select from stored_file where object_key = name);
+end;
+revoke all on function is_outdated, removals_due, start_removal, finish_removal, unknown_files from public;
+grant execute on function removals_due, start_removal, finish_removal, unknown_files to app_retention;
 
 -- Queue. Jobs hold ids, never patient details.
 

@@ -3,6 +3,7 @@
 import logging
 import time
 from datetime import timedelta
+from itertools import batched
 from typing import Literal
 from uuid import UUID
 
@@ -15,6 +16,10 @@ from prior_auth.worker.queue import enter
 log = logging.getLogger(__name__)
 
 EVERY = timedelta(days=1).total_seconds()
+
+# Much longer than any file waits for its row to be saved.
+FORGOTTEN_AFTER = timedelta(days=1)
+AT_ONCE = 1000
 
 
 class Removal:
@@ -40,6 +45,7 @@ class Removal:
                 except Exception as error:
                     # One patient whose files cannot be deleted must not keep all the others.
                     log.error("%s while removing a patient", type(error).__name__)
+        self.remove_unknown_files()
         return removed
 
     def remove(self, clinic: UUID, patient: UUID) -> bool:
@@ -63,6 +69,21 @@ class Removal:
             action = "patient_removed" if gone else "old_files_removed"
             self._note(conn, "request", action, clinic, patient)
         return gone
+
+    def remove_unknown_files(self) -> None:
+        """A program that was stopped while saving leaves files that no row points to."""
+        removed = 0
+        for names in batched(self.files.older_than(FORGOTTEN_AFTER), AT_ONCE, strict=False):
+            with self.pool.connection() as conn:
+                rows = conn.execute(
+                    "select unknown_files(%s::uuid[]) as name", [list(names)]
+                ).fetchall()
+            for row in rows:
+                self.files.remove(row["name"])
+            removed += len(rows)
+        if removed:
+            with self.pool.connection() as conn:
+                self._note(conn, "request", f"unknown_files_removed:{removed}")
 
     def _note(
         self, conn: Conn, area: Literal["request", "account"], action: str,
