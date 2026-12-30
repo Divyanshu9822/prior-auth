@@ -13,6 +13,7 @@ from prior_auth.db import Conn, acting_as
 from prior_auth.packages.contents import package_of
 from prior_auth.requests.outcome import answer_to
 from prior_auth.requests.quotes import find_words
+from prior_auth.requests.status import move_on
 from prior_auth.requests.worklist import ONE, OPENED, blank
 
 BEING_WORKED_ON = ("needs_review", "waiting_for_doctor", "ready")
@@ -231,21 +232,6 @@ class Review:
             {"me": self.person.id, "document": document, "request": self.request, "item": item},
         )
 
-    def move_on(self) -> None:
-        """The request's status always follows from its items."""
-        self.conn.execute(
-            """update request set status = case
-                 when open.n = 0 then 'ready' when open.n = open.asked then 'waiting_for_doctor'
-                 else 'needs_review' end
-               from (
-                 select count(*) as n, count(q.item_id) as asked from item_result r
-                 left join doctor_question_item q
-                   on q.request_id = r.request_id and q.item_id = r.item_id and q.outcome = 'waiting'
-                 where r.request_id = %(id)s and r.settled_by is null and r.status <> 'not_needed'
-               ) open where id = %(id)s""",
-            {"id": self.request},
-        )
-
 
 @contextmanager
 def reviewing(shared: Services, person: Person, request_id: UUID, seen: int) -> Iterator[Review]:
@@ -262,7 +248,7 @@ def reviewing(shared: Services, person: Person, request_id: UUID, seen: int) -> 
                 raise HTTPException(409, "This request was changed or sent. Refresh to see it.")
             review = Review(conn, shared, person, request_id, patient)
             yield review
-            review.move_on()
+            move_on(conn, request_id)
             review.write_notes()
     except RestrictViolation:
         raise HTTPException(409, "This item cannot be changed that way.") from None
