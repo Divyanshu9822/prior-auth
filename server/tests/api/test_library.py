@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import psycopg
 import pytest
 
 from prior_auth.checklists.library import read_library
@@ -94,3 +95,28 @@ def test_a_new_treatment_starts_from_the_library(
     signed_in("marcus")
     start = {"effective_from": "2030-01-01"}
     assert client.post(f"{path}/approve", json=start).status_code == 204
+
+
+def test_the_check_follows_the_rule_until_its_wording_changes(
+    signed_in: SignIn, owner: psycopg.Connection[Any]
+) -> None:
+    client = signed_in("priya")
+    checklist = client.get("/api/checklists").json()[0]["id"]
+    assert client.post(f"/api/checklists/{checklist}/drafts", json={}).status_code == 201
+    draft = client.get(f"/api/checklists/{checklist}").json()["versions"][0]
+    rule = next(rule for rule in draft["rules"] if rule["title"] == "Headache days a month")
+    body = {key: rule[key] for key in ("section", "title", "wording", "applies_to")}
+
+    def check() -> Any:
+        row = owner.execute(
+            "select rule -> 'check' ->> 'at_least' as least from checklist_item where id = %s",
+            [rule["id"]],
+        ).fetchone()
+        assert row
+        return row["least"]
+
+    path = f"/api/checklist-rules/{rule['id']}"
+    assert client.patch(path, json=body | {"section": "Moved"}).status_code == 204
+    assert check() == "15"
+    assert client.patch(path, json=body | {"wording": "At least 10 days"}).status_code == 204
+    assert check() is None

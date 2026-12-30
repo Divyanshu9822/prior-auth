@@ -21,7 +21,16 @@
       "title": "Signs of chronic migraine",
       "applies_to": "first",
       "wording": "Chronic migraine, diagnosed from its usual signs: how the pain feels, how strong it is, and nausea or sensitivity to light and sound",
-      "source": "policy"
+      "source": "policy",
+      "check": {
+        "type": "statement",
+        "ask": "how the headache feels, and signs that come with it, such as throbbing, one-sided, nausea, vomiting, sensitivity to light or sound.",
+        "words": ["throb*", "pulsat*", "pound*", "one-sided", "unilateral", "right side", "left side", "temporal", "nausea", "vomiting", "light", "photophobia", "sound", "phonophobia"],
+        "needs": [
+          ["throb*", "pulsat*", "pound*", "one-sided", "unilateral", "right side", "left side", "temporal"],
+          ["nausea", "vomiting", "light", "photophobia", "sound", "phonophobia"]
+        ]
+      }
     },
     {
       "key": "three_months",
@@ -29,7 +38,15 @@
       "title": "How long the headaches have gone on",
       "applies_to": "first",
       "wording": "Headaches for at least 3 months",
-      "source": "policy"
+      "source": "policy",
+      "check": {
+        "type": "number",
+        "ask": "how long the patient has had these headaches.",
+        "at_least": 3,
+        "unit": "months",
+        "newest_only": false,
+        "not_words": ["tension"]
+      }
     },
     {
       "key": "headache_days",
@@ -37,7 +54,14 @@
       "title": "Headache days a month",
       "applies_to": "first",
       "wording": "At least 15 headache days a month",
-      "source": "policy"
+      "source": "policy",
+      "check": {
+        "type": "number",
+        "ask": "headache days per month. List every different count.",
+        "at_least": 15,
+        "words": ["head*", "ha"],
+        "shown_as": "{number} days a month"
+      }
     },
     {
       "key": "migraine_days",
@@ -45,7 +69,14 @@
       "title": "Migraine days a month",
       "applies_to": "first",
       "wording": "At least 8 migraine days a month",
-      "source": "policy"
+      "source": "policy",
+      "check": {
+        "type": "number",
+        "ask": "migraine days per month. List every different count.",
+        "at_least": 8,
+        "words": ["mig*"],
+        "shown_as": "{number} days a month"
+      }
     },
     {
       "key": "migraine_hours",
@@ -53,7 +84,14 @@
       "title": "How long a migraine lasts",
       "applies_to": "first",
       "wording": "Migraines that last 4 hours or more on a migraine day",
-      "source": "policy"
+      "source": "policy",
+      "check": {
+        "type": "number",
+        "ask": "how long a migraine lasts. Skip other types, such as tension headache.",
+        "at_least": 4,
+        "unit": "hours",
+        "not_words": ["tension"]
+      }
     },
     {
       "key": "pain",
@@ -61,7 +99,19 @@
       "title": "How strong the pain is",
       "applies_to": "first",
       "wording": "Pain that is moderate to severe",
-      "source": "policy"
+      "source": "policy",
+      "check": {
+        "type": "choice",
+        "ask": "how strong the headaches are. 7 to 10 out of 10 is severe, 4 to 6 is moderate. For a range such as moderate to severe, use the lower.",
+        "choices": {
+          "mild": "mild pain",
+          "moderate": "moderate pain",
+          "severe": "severe pain"
+        },
+        "meets": ["moderate", "severe"],
+        "fails": ["mild"],
+        "newest_only": true
+      }
     },
     {
       "key": "daily_life_score",
@@ -69,7 +119,13 @@
       "title": "Effect on daily life, with a score",
       "applies_to": "first",
       "wording": "A large effect on daily life, measured with a scale that will be used again each time",
-      "source": "policy"
+      "source": "policy",
+      "check": {
+        "type": "statement",
+        "ask": "disability scores such as HIT-6 or MIDAS, with the score as the number. Also a statement that headaches disrupt daily life, with number null.",
+        "words": ["hit-6", "hit6", "hit", "midas", "disab*", "daily", "work", "activit*", "function*"],
+        "with_number": true
+      }
     },
     {
       "key": "two_medicines",
@@ -77,7 +133,19 @@
       "title": "Medicines tried",
       "applies_to": "first",
       "wording": "Two medicines from two different classes, 2 months each at the usual effective dose, without enough benefit, or not suitable",
-      "source": "policy"
+      "source": "policy",
+      "check": {
+        "type": "medicines",
+        "ask": "medicines the patient took, or cannot take, to prevent migraine. Put the name, the length of time and the result in one quote when they stand together. for_this_condition is false for a medicine taken for something else, such as blood pressure.",
+        "classes": {
+          "antidepressant": ["antidepressant*", "amitriptyline", "elavil", "venlafaxine", "effexor", "nortriptyline", "duloxetine"],
+          "beta blocker": ["beta blocker*", "metoprolol", "propranolol", "inderal", "timolol", "nadolol", "atenolol", "nebivolol"],
+          "calcium channel blocker": ["calcium channel*", "verapamil"],
+          "anti-seizure": ["valpro*", "divalproex", "depakote", "topiramate", "topamax", "tpm", "gabapentin"]
+        },
+        "different_classes": 2,
+        "weeks_each": 8
+      }
     },
     {
       "key": "cgrp",
@@ -85,7 +153,18 @@
       "title": "Use of a CGRP medicine",
       "applies_to": "both",
       "wording": "If a CGRP medicine will continue alongside: it helped, but chronic migraine remains",
-      "source": "policy"
+      "source": "policy",
+      "check": {
+        "type": "choice",
+        "ask": "use of CGRP medicines such as erenumab, galcanezumab, fremanezumab, eptinezumab or atogepant. That the patient never had one is also a fact.",
+        "choices": {
+          "never": "never used one",
+          "past": "used one before and stopped",
+          "current": "uses one now or will start one"
+        },
+        "meets": ["never", "past"],
+        "words": ["cgrp", "erenumab", "aimovig", "galcanezumab", "emgality", "fremanezumab", "ajovy", "eptinezumab", "vyepti", "atogepant", "qulipta", "rimegepant", "nurtec"]
+      }
     },
     {
       "key": "therapy",
@@ -93,7 +172,12 @@
       "title": "Behavioral therapy",
       "applies_to": "first",
       "wording": "Behavioral therapy was considered, such as CBT, biofeedback or relaxation",
-      "source": "guide"
+      "source": "guide",
+      "check": {
+        "type": "statement",
+        "ask": "CBT, biofeedback, relaxation or mindfulness that was done, referred, or considered with the patient.",
+        "words": ["cbt", "cognitive*", "biofeedback", "relax*", "mindful*", "behavio*"]
+      }
     },
     {
       "key": "other_treatments",
@@ -109,7 +193,13 @@
       "title": "Product planned",
       "applies_to": "both",
       "wording": "The product is approved for chronic migraine, which means onabotulinumtoxinA",
-      "source": "policy"
+      "source": "policy",
+      "check": {
+        "type": "statement",
+        "ask": "the botulinum toxin product planned for the patient. Plans count here.",
+        "words": ["onabotulinumtoxina", "botox"],
+        "not_words": ["abobotulinumtoxina", "incobotulinumtoxina", "rimabotulinumtoxinb"]
+      }
     },
     {
       "key": "dose",
@@ -117,7 +207,18 @@
       "title": "Dose and injection sites",
       "applies_to": "first",
       "wording": "155 units in total, 5 per site, with the sites listed",
-      "source": "policy"
+      "source": "policy",
+      "check": {
+        "type": "number",
+        "ask": "the planned dose of botulinum toxin in units, with the injection sites in the same quote. Plans count here.",
+        "at_least": 155,
+        "at_most": 155,
+        "words": ["unit*", "u"],
+        "needs": [
+          ["site*"]
+        ],
+        "shown_as": "{number} units"
+      }
     },
     {
       "key": "weeks_between",
@@ -125,7 +226,14 @@
       "title": "Time between treatments",
       "applies_to": "both",
       "wording": "At least 12 weeks between treatments",
-      "source": "policy"
+      "source": "policy",
+      "check": {
+        "type": "number",
+        "ask": "the planned time between botulinum toxin treatments. Plans count here.",
+        "at_least": 12,
+        "unit": "weeks",
+        "words": ["every", "q12*", "apart", "between", "interval*"]
+      }
     },
     {
       "key": "nothing_against",
@@ -133,7 +241,23 @@
       "title": "Safety conditions and allergies",
       "applies_to": "both",
       "wording": "No unsafe condition, allergy to the product, severe clotting disorder or infection at the site",
-      "source": "policy"
+      "source": "policy",
+      "check": {
+        "type": "choice",
+        "ask": "nerve or muscle disease such as myasthenia gravis, severe clotting disorder, allergy to botulinum toxin, or infection at the injection sites. That the patient has none is also a fact.",
+        "choices": {
+          "none": "the note says the patient does not have it",
+          "has_one": "the patient has one"
+        },
+        "meets": ["none"],
+        "words": ["neuromuscular", "nerve", "muscle", "myasthenia", "clotting", "bleeding", "coagul*", "allerg*", "infect*", "skin"],
+        "needs": [
+          ["neuromuscular", "nerve", "muscle", "myasthenia"],
+          ["clotting", "bleeding", "coagul*"],
+          ["allerg*"],
+          ["infect*", "skin"]
+        ]
+      }
     },
     {
       "key": "migraine_days_down",
@@ -141,7 +265,13 @@
       "title": "Migraine days, before and after",
       "applies_to": "repeat",
       "wording": "Migraine days a month are down by at least half",
-      "source": "policy"
+      "source": "policy",
+      "check": {
+        "type": "drop",
+        "ask": "migraine days per month, before botulinum toxin treatment and since.",
+        "percent": 50,
+        "words": ["mig*"]
+      }
     },
     {
       "key": "migraine_episodes_down",
@@ -149,7 +279,13 @@
       "title": "Migraine episodes, before and after",
       "applies_to": "repeat",
       "wording": "Migraine episodes a month are down by at least half",
-      "source": "policy"
+      "source": "policy",
+      "check": {
+        "type": "drop",
+        "ask": "migraine episodes or attacks per month, before botulinum toxin treatment and since.",
+        "percent": 50,
+        "words": ["episode*", "attack*"]
+      }
     },
     {
       "key": "daily_life_better",
@@ -165,7 +301,12 @@
       "title": "Behavioral therapy",
       "applies_to": "repeat",
       "wording": "Behavioral therapy was assessed, and used where it fits",
-      "source": "policy"
+      "source": "policy",
+      "check": {
+        "type": "statement",
+        "ask": "CBT, biofeedback, relaxation or mindfulness that was assessed, done or referred.",
+        "words": ["cbt", "cognitive*", "biofeedback", "relax*", "mindful*", "behavio*"]
+      }
     },
     {
       "key": "better_with_cgrp",
@@ -181,7 +322,15 @@
       "title": "Dose",
       "applies_to": "repeat",
       "wording": "155 to 195 units",
-      "source": "policy"
+      "source": "policy",
+      "check": {
+        "type": "number",
+        "ask": "the planned dose of botulinum toxin in units. Plans count here.",
+        "at_least": 155,
+        "at_most": 195,
+        "words": ["unit*", "u"],
+        "shown_as": "{number} units"
+      }
     },
     {
       "key": "numbers_recorded",

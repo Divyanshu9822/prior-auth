@@ -55,7 +55,7 @@ def add_botox(
         [
             (
                 version, item["key"], number, item["section"], item["title"], item["wording"], item["applies_to"],
-                Jsonb({"source": item["source"], "library": True}), policy_version, [written_by],
+                Jsonb({"source": item["source"], "library": True, "check": item.get("check")}), policy_version, [written_by],
             )
             for number, item in enumerate(source["rules"], 1)
         ],

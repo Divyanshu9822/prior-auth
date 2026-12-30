@@ -224,12 +224,14 @@ def change_rule(rule_id: UUID, new: ChangedRule, shared: Shared, person: Editor)
         if not row:
             raise HTTPException(404, "This rule does not exist.")
         checklist = open_version(conn, row["version_id"], "draft")
+        # New wording can move a limit, so the old check no longer speaks for it.
         conn.execute(
             """update checklist_item set section = %s, title = %s, wording = %s, policy_quote = %s, applies_to = %s,
-                 retired = %s, policy_version_id = %s where id = %s""",
+                 retired = %s, policy_version_id = %s,
+                 rule = case when wording = %s then rule else rule - 'check' end where id = %s""",
             [
                 new.section, new.title, new.wording, new.policy_quote, new.applies_to, new.retired,
-                newest_policy(conn, checklist), rule_id,
+                newest_policy(conn, checklist), new.wording, rule_id,
             ],
         )  # fmt: skip
         log(conn, shared, person, "rule_retired" if new.retired else "rule_changed", checklist)

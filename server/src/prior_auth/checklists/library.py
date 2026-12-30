@@ -27,6 +27,7 @@ from prior_auth.checklists.drafts import (
 )
 from prior_auth.checklists.routes import Editor
 from prior_auth.db import Conn, acting_as
+from prior_auth.proof.rules import Check
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["checklists"])
@@ -46,6 +47,11 @@ class LibraryRule(BaseModel):
     wording: Sentence
     applies_to: Literal["first", "repeat", "both"]
     source: Annotated[str, text(40)]
+    check: Check | None = None
+
+    def saved(self) -> dict[str, Any]:
+        check = {"check": self.check.model_dump(exclude_defaults=True)} if self.check else {}
+        return {"source": self.source, "library": True, **check}
 
 
 class LibraryChecklist(Limits):
@@ -169,10 +175,11 @@ def write_rules(conn: Conn, item: LibraryChecklist, draft: UUID, policy: UUID) -
                values (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                on conflict (version_id, item_key) do update set section = excluded.section,
                  title = excluded.title, wording = excluded.wording,
-                 applies_to = excluded.applies_to, policy_version_id = excluded.policy_version_id""",
+                 applies_to = excluded.applies_to, rule = excluded.rule,
+                 policy_version_id = excluded.policy_version_id""",
             [
                 draft, rule.key, position, rule.section, rule.title, rule.wording, rule.applies_to,
-                Jsonb({"source": rule.source, "library": True}), policy_version,
+                Jsonb(rule.saved()), policy_version,
             ],
         )  # fmt: skip
     conn.execute(
