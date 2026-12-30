@@ -303,6 +303,9 @@ def test_only_a_manager_changes_order_codes(checklist: str, signed_in: SignIn) -
     client = signed_in("marcus")
     assert client.patch(path, json=codes).status_code == 204
     assert client.get(f"/api/checklists/{checklist}").json()["order_codes"] == codes["codes"][:1]
+    listed = {c["id"]: c["has_order_codes"] for c in client.get("/api/checklists").json()}
+    assert listed.pop(checklist)
+    assert not any(listed.values())
     for bad in ("123", "javascript:x|1", "http://a b|1", "http://a|"):
         assert client.patch(path, json={"codes": [bad]}).status_code == 422
     assert client.patch(f"/api/checklists/{UUID(int=0)}/order-codes", json=codes).status_code == 404

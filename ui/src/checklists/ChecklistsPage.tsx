@@ -67,6 +67,7 @@ export function ChecklistsPage() {
                 <tr key={row.id}>
                   <td>
                     <Link to={`/checklists/${row.id}`}>{row.name}</Link>
+                    {!row.has_order_codes && <div className="soft small">No order codes</div>}
                   </td>
                   <td>
                     {row.payer}

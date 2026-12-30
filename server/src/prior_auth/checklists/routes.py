@@ -72,7 +72,7 @@ def list_checklists(shared: Shared, person: SignedIn) -> list[dict[str, Any]]:
         return conn.execute(
             """select c.id, c.name, c.payer, c.region, p.code as policy_code,
                  now.number as in_use, now.effective_from, next.state as open_state,
-                 next.number as open_number
+                 next.number as open_number, c.order_codes <> '{}' as has_order_codes
                from checklist c
                join policy p on p.id = c.policy_id
                left join lateral (

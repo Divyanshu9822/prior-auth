@@ -36,12 +36,17 @@ test("a policy change goes from suggestion to approval", async ({ page }) => {
 test("a manager lists the order codes to look for", async ({ page }) => {
   await signIn(page, "Elena Demo");
   await page.getByRole("link", { name: "Checklists" }).click();
-  await page.getByRole("link", { name: "Botox for chronic migraine" }).click();
+  const row = page.getByRole("row", { name: /^Botox for chronic migraine/ });
+  await expect(row).toContainText("No order codes");
+  await row.getByRole("link", { name: "Botox for chronic migraine" }).click();
   const codes = page.getByRole("region", { name: "Order codes" });
   await codes.getByLabel("Code", { exact: true }).fill("J0585");
   await codes.getByRole("button", { name: "Add code" }).click();
   await expect(codes.getByRole("listitem")).toHaveText(/HCPCS J0585/);
   await expectAccessible(page);
+  await page.getByRole("main").getByRole("link", { name: "Checklists" }).click();
+  await expect(row).not.toContainText("No order codes");
+  await row.getByRole("link", { name: "Botox for chronic migraine" }).click();
   await codes.getByRole("button", { name: "Remove HCPCS J0585" }).click();
   await expect(codes).toContainText("No codes yet");
 });

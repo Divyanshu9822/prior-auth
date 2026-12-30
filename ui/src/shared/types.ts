@@ -108,6 +108,7 @@ export interface ChecklistSummary {
   effective_from: string | null;
   open_state: "draft" | "in_review" | null;
   open_number: number | null;
+  has_order_codes: boolean;
 }
 
 export type PolicyChangeState = "open" | "in_review" | "approved" | "rejected";
