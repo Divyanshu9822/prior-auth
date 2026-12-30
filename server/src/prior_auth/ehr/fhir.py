@@ -71,7 +71,7 @@ class Fhir:
         return full
 
     def _headers(self, accept: str) -> dict[str, str]:
-        headers = {"Accept": accept, "User-Agent": "prior-auth"}
+        headers = {"Accept": accept, "User-Agent": "fhir-reader/1.0"}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token()}"
         return headers

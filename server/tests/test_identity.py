@@ -35,6 +35,16 @@ def test_almost_is_not_enough(page: str) -> None:
     assert pages_naming([page], "Mary Sample", BORN) == [False]
 
 
+@pytest.mark.parametrize("name", ["Mary Q Sample", "Mary Quinn Sample", "Mary Sample Jr."])
+def test_a_middle_name_may_be_left_out(name: str) -> None:
+    pages = [
+        "Mary Sample, born 8/2/1951",
+        "Mary Quinn, born 8/2/1951",
+        "Quinn Sample, born 8/2/1951",
+    ]
+    assert pages_naming(pages, name, BORN) == [True, False, False]
+
+
 def test_name_and_date_must_share_a_page() -> None:
     assert pages_naming(["Mary Sample", "8/2/1951"], "Mary Sample", BORN) == [False, False]
 
