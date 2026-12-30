@@ -74,8 +74,9 @@ def read_record(fhir: Fhir, adapter: Adapter, patient: Patient) -> Reading:
             reading.not_checked = [NOTES, *CODED]
             return reading
         reading.linked_to = ehr_id = linked
-    _read_notes(fhir, adapter.records(fhir, NOTES, ehr_id), patient, reading)
+    # A long record can use up the time, and the notes take most of it, so they come last.
     coded = {kind: adapter.records(fhir, kind, ehr_id) for kind in CODED}
+    _read_notes(fhir, adapter.records(fhir, NOTES, ehr_id), patient, reading)
     reading.not_checked += [kind for kind, found in coded.items() if not found.complete]
     _write_coded(coded, patient, reading)
     return reading

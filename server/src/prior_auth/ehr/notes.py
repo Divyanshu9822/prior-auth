@@ -3,6 +3,7 @@
 import base64
 import binascii
 import json
+import re
 from dataclasses import dataclass
 from datetime import date
 from zoneinfo import ZoneInfo
@@ -12,9 +13,10 @@ from prior_auth.ehr.fhir import LARGEST_FILE, Fhir, Row, has_id, row_of, rows_of
 from prior_auth.ehr.words import concept, day, line
 from prior_auth.web import NoAnswer
 
-# In the order we like them best, when the EHR offers the same note in several forms.
+# In the order we like them best, when the EHR offers the same note in several forms. XML comes after
+# PDF, because some EHRs send their own kind of XML that only they can read.
 XML = "application/xml"
-KINDS = ("text/plain", "text/html", XML, "application/pdf", "image/tiff", "image/png", "image/jpeg")
+KINDS = ("text/plain", "text/html", "application/pdf", XML, "image/tiff", "image/png", "image/jpeg")
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +77,14 @@ def _decoded(data: object) -> bytes:
         raise NoAnswer("the file is broken", 0) from None
 
 
+def _looks_like_a_web_page(content: bytes) -> bool:
+    """Some EHRs label web pages as XML."""
+    return (
+        re.match(rb"(\xef\xbb\xbf)?\s*(<\?xml[^>]*>\s*)?(<!doctype )?<?html\b", content[:500], re.I)
+        is not None
+    )
+
+
 def _content(fhir: Fhir, attachment: Row) -> tuple[bytes, str]:
     kind = _plain_kind(attachment.get("contentType"))
     if attachment.get("data"):
@@ -101,6 +111,8 @@ def open_note(fhir: Fhir, row: Row, zone: ZoneInfo) -> Note:
         raise NoAnswer("no file we can open", 0)
     best = min(usable, key=lambda a: KINDS.index(_plain_kind(a.get("contentType"))))
     content, kind = _content(fhir, best)
+    if kind == XML and _looks_like_a_web_page(content):
+        kind = "text/html"
     if not content or len(content) > LARGEST_FILE or kind not in KINDS:
         raise NoAnswer("no file we can open", 0)
     title = concept(row.get("type")) or line(row.get("description")) or "Note from the EHR"

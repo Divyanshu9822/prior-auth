@@ -40,6 +40,7 @@ ORACLE = Adapter(
         "Observation": {"category": "survey", "_count": "50"},
         NOTES: {"_count": "50"},
         "ServiceRequest": {"_count": "50"},
+        "MedicationRequest": {"_count": "50"},
     },
     orders_need_patient=True,
     scopes=tuple(f"system/{kind}.read" for kind in (*READ, "Binary")),
