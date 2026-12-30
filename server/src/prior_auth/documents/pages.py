@@ -8,12 +8,13 @@ import multiprocessing
 import resource
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from multiprocessing.connection import Connection
 from typing import Literal, NamedTuple, get_args
 
 MOST_PAGES = 100
 LONGEST_PAGE = 200_000
+LONGEST_NAME = 300
 LARGEST_PAGE = 20_000_000
 
 # A scanned page takes two to four seconds, more on a slow server. One that takes a minute is stuck.
@@ -35,6 +36,8 @@ class Page(NamedTuple):
     text: str
     picture: bytes
     read_by: ReadBy
+    # Who the whole file says it is about, where the text of the page may not show it.
+    named: Sequence[str] = ()
 
     @property
     def maybe_handwritten(self) -> bool:
@@ -43,19 +46,23 @@ class Page(NamedTuple):
         return self.read_by == "rapidocr"
 
 
-def pack(page: Page) -> dict[str, str]:
+def pack(page: Page) -> dict[str, object]:
     picture = base64.b64encode(page.picture).decode()
-    return {"text": page.text, "picture": picture, "read_by": page.read_by}
+    return {"text": page.text, "picture": picture, "read_by": page.read_by, "named": [*page.named]}
 
 
 def unpack(found: object) -> Page:
     """What comes back was made from a hostile file, so nothing in it is taken on trust."""
     try:
-        text, picture, read_by = (found[k] for k in ("text", "picture", "read_by"))  # type: ignore[index]
-        page = Page(text, base64.b64decode(picture, validate=True), read_by)
+        text, picture, read_by, named = (found[k] for k in ("text", "picture", "read_by", "named"))  # type: ignore[index]
+        page = Page(text, base64.b64decode(picture, validate=True), read_by, named)
     except KeyError, TypeError, ValueError:
         raise CannotRead("the answer makes no sense") from None
     if not isinstance(text, str) or len(text) > LONGEST_PAGE or read_by not in get_args(ReadBy):
+        raise CannotRead("the answer makes no sense")
+    if not isinstance(named, list) or len(named) > MOST_PAGES:
+        raise CannotRead("the answer makes no sense")
+    if not all(isinstance(name, str) and len(name) <= LONGEST_NAME for name in named):
         raise CannotRead("the answer makes no sense")
     if page.picture[:3] != b"\xff\xd8\xff":
         raise CannotRead("the answer makes no sense")

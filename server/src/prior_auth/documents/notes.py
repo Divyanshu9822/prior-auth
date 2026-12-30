@@ -12,9 +12,10 @@ from xml.parsers import expat
 
 from PIL import Image, ImageDraw, ImageFont
 
-from prior_auth.documents.pages import MOST_PAGES, CannotRead, Page
+from prior_auth.documents.pages import LONGEST_NAME, MOST_PAGES, CannotRead, Page
 
 LARGEST_NOTE = 5_000_000
+XML = "application/xml"
 CHARACTERS, LINES = 95, 58
 FONT = Path(__file__).parents[1] / "packages/fonts/IBMPlexSans-Regular.ttf"
 
@@ -24,20 +25,41 @@ NEW_LINE = {
     "table", "title", "tr", "ul",
 }  # fmt: skip
 NOT_SHOWN = {"script", "style", "template", "noscript", "iframe", "object", "svg", "head"}
+# Whoever wrote the note took these words back.
+STRUCK = {"s", "strike", "del"}
 NEVER_CLOSED = {
     "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "wbr",
 }  # fmt: skip
-HIDDEN = re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden", re.I)
+HIDDEN = re.compile(
+    r"display\s*:\s*none|visibility\s*:\s*hidden|text-decoration[\w-]*\s*:[^;]*line-through", re.I
+)
+STRUCK_STYLE = re.compile(r"strike|line-?through", re.I)
 
 
 def read_note(content: bytes, kind: str) -> Iterator[Page]:
     if len(content) > LARGEST_NOTE:
         raise CannotRead
     make: dict[str, Callable[[bytes], str]] = {
-        "text/plain": decoded, "text/html": words_of_html, "application/xml": words_of_xml,
+        "text/plain": decoded, "text/html": words_of_html, XML: words_of_xml,
     }  # fmt: skip
+    names = named_in(content, kind)
     for text in split(make[kind](content)):
-        yield Page(text, drawn(text), "note")
+        yield Page(text, drawn(text), "note", names)
+
+
+def named_in(content: bytes, kind: str) -> list[str]:
+    """Who the file says it is about, outside the text a reader sees: the title of a web page, and
+    each patient in the header of a CDA document."""
+    if kind == "text/html":
+        title = _line("".join(_read_html(content).title))
+        return [title] if title else []
+    if kind != XML:
+        return []
+    return ["  ".join(map(_line, lines))[:LONGEST_NAME] for lines in _read_xml(content).people()]
+
+
+def _line(text: str) -> str:
+    return "".join(c for c in " ".join(text.split()) if c.isprintable())[:LONGEST_NAME]
 
 
 def decoded(content: bytes) -> str:
@@ -54,10 +76,17 @@ class _Html(HTMLParser):
         super().__init__()
         self.parts: list[str] = []
         self.hidden: list[str] = []
+        self.title: list[str] = []
+        self.in_title = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = dict(attrs)
-        unseen = tag in NOT_SHOWN or "hidden" in values or HIDDEN.search(values.get("style") or "")
+        self.in_title = tag == "title" and "svg" not in self.hidden
+        unseen = (
+            tag in NOT_SHOWN | STRUCK
+            or "hidden" in values
+            or HIDDEN.search(values.get("style") or "")
+        )
         if tag not in NEVER_CLOSED and (self.hidden or unseen):
             self.hidden.append(tag)
         elif tag in NEW_LINE:
@@ -66,6 +95,7 @@ class _Html(HTMLParser):
             self.parts.append("   ")
 
     def handle_endtag(self, tag: str) -> None:
+        self.in_title = False
         if tag in self.hidden:
             while self.hidden.pop() != tag:
                 pass
@@ -73,15 +103,21 @@ class _Html(HTMLParser):
             self.parts.append("\n")
 
     def handle_data(self, data: str) -> None:
+        if self.in_title:
+            self.title.append(data)
         if not self.hidden:
             self.parts.append(re.sub(r"\s+", " ", data))
 
 
-def words_of_html(content: bytes) -> str:
+def _read_html(content: bytes) -> _Html:
     parser = _Html()
     parser.feed(decoded(content))
     parser.close()
-    return "".join(parser.parts)
+    return parser
+
+
+def words_of_html(content: bytes) -> str:
+    return "".join(_read_html(content).parts)
 
 
 class _Cda:
@@ -90,41 +126,67 @@ class _Cda:
     def __init__(self) -> None:
         self.path: list[str] = []
         self.parts: list[str] = []
-        self.names: list[str] = []
-        self.born = ""
+        self.names: list[list[str]] = []
+        self.born: list[str] = []
+        self.struck = 0
 
     def start(self, tag: str, attrs: dict[str, str]) -> None:
         tag = tag.rpartition(":")[2]
         self.path.append(tag)
         if tag == "nonXMLBody":
             raise CannotRead
-        if tag == "birthTime" and "recordTarget" in self.path:
-            self.born = attrs.get("value", "")[:8]
+        if (
+            self.struck
+            or attrs.get("revised") == "delete"
+            or STRUCK_STYLE.search(attrs.get("styleCode", ""))
+        ):
+            self.struck += 1
+        if tag == "recordTarget":
+            self.names.append([])
+            self.born.append("")
+        elif tag == "birthTime" and "recordTarget" in self.path:
+            self.born[-1] = attrs.get("value", "")[:8]
         elif tag in NEW_LINE:
             self.parts.append("\n")
         elif tag in ("td", "th"):
             self.parts.append("   ")
 
     def end(self, tag: str) -> None:
+        self.struck = max(self.struck - 1, 0)
         if self.path.pop() in NEW_LINE | {"text"}:
             self.parts.append("\n")
 
     def words(self, data: str) -> None:
+        if self.struck:
+            return
         if "section" in self.path and ("text" in self.path or self.path[-1] == "title"):
             self.parts.append(re.sub(r"\s+", " ", data))
-        elif "recordTarget" in self.path and self.path[-1] in ("given", "family"):
-            self.names.append(data.strip())
+        elif self.path[-1] in ("given", "family") and self._about_the_patient():
+            self.names[-1].append(data.strip())
+
+    def _about_the_patient(self) -> bool:
+        return "recordTarget" in self.path and "guardian" not in self.path
+
+    def people(self) -> list[list[str]]:
+        found = []
+        for names, born in zip(self.names, self.born, strict=True):
+            lines = ["Patient: " + " ".join(filter(None, names))] if any(names) else []
+            if re.fullmatch(r"\d{8}", born):
+                lines.append(f"Born: {born[4:6]}/{born[6:]}/{born[:4]}")
+            if lines:
+                found.append(lines)
+        return found
 
     def text(self) -> str:
-        head = []
-        if any(self.names):
-            head.append("Patient: " + " ".join(filter(None, self.names)))
-        if re.fullmatch(r"\d{8}", self.born):
-            head.append(f"Born: {self.born[4:6]}/{self.born[6:]}/{self.born[:4]}")
+        head = [line for lines in self.people() for line in lines]
         return "\n".join([*head, "", "".join(self.parts)])
 
 
 def words_of_xml(content: bytes) -> str:
+    return _read_xml(content).text()
+
+
+def _read_xml(content: bytes) -> _Cda:
     found = _Cda()
     parser = expat.ParserCreate()
     parser.buffer_text = True
@@ -134,7 +196,7 @@ def words_of_xml(content: bytes) -> str:
     # Without a DOCTYPE there are no entities, so none can grow without end or point to a file.
     parser.StartDoctypeDeclHandler = _refuse
     parser.Parse(content, True)
-    return found.text()
+    return found
 
 
 def _refuse(*_: Any) -> None:

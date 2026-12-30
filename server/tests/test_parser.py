@@ -12,6 +12,7 @@ import pytest
 from PIL import Image, ImageFilter
 
 from prior_auth.demo.pdf import one_page, scanned
+from prior_auth.documents.notes import named_in
 from prior_auth.documents.pages import SECONDS, CannotRead, Page
 from prior_auth.documents.reader import LEASE_MINUTES
 from prior_auth.documents.scans import in_reading_order
@@ -213,6 +214,45 @@ def test_a_cda_note_names_its_patient(parse: Parse) -> None:
     assert lines == [
         "Patient: Mary Sample", "Born: 08/22/1951", "Plan", "Migraine on 12 days a month", "Topiramate",
     ]  # fmt: skip
+
+
+STRUCK = "Migraine on {} days a month."
+
+
+@pytest.mark.parametrize(
+    ("content", "kind"),
+    [
+        (STRUCK.format("<s>25</s> 12"), "text/html"),
+        (STRUCK.format("<del>25</del> <strike>26</strike> 12"), "text/html"),
+        (STRUCK.format("<span style='text-decoration: line-through'>25</span> 12"), "text/html"),
+        (STRUCK.format("<span style='text-decoration-line:underline line-through'>25</span> 12"), "text/html"),
+        ("<section><text>" + STRUCK.format("<content revised='delete'>25 <b>or 26</b></content> 12") + "</text></section>", "application/xml"),
+        ("<section><text>" + STRUCK.format("<content styleCode='xStrikeout'>25</content> 12") + "</text></section>", "application/xml"),
+    ],
+)  # fmt: skip
+def test_words_the_writer_struck_out_are_left_out(parse: Parse, content: str, kind: str) -> None:
+    (page,) = parse(content.encode(), kind)
+    assert " ".join(page.text.split()) == STRUCK.format(12)
+
+
+def test_a_note_tells_who_the_file_is_about(parse: Parse) -> None:
+    html = b"<html><head><title>Patient: Pat\n Elsewhere</title></head><body>25 days</body></html>"
+    assert [page.named for page in parse(html, "text/html")] == [["Patient: Pat Elsewhere"]]
+    assert parse(b"<p>25 days</p>", "text/html")[0].named == []
+    assert named_in(b"Patient: Mary Sample", "text/plain") == []
+    assert named_in(CDA, "application/xml") == ["Patient: Mary Sample  Born: 08/22/1951"]
+    other = b"""<recordTarget><patient><name><given>Pat</given><family>Elsewhere</family></name>
+      <birthTime value="19480102"/><guardian><given>Mary</given><family>Sample</family></guardian>
+      </patient></recordTarget>"""
+    both = CDA.replace(b"<recordTarget>", other + b"<recordTarget>")
+    long = both.replace(b"Topiramate", b"<br/>x" * 70)
+    pages = parse(long, "application/xml")
+    assert len(pages) > 1
+    for page in pages:
+        assert page.named == [
+            "Patient: Pat Elsewhere  Born: 01/02/1948",
+            "Patient: Mary Sample  Born: 08/22/1951",
+        ]
 
 
 def test_long_text_becomes_pages(parse: Parse) -> None:
