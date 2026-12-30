@@ -32,7 +32,8 @@ from prior_auth.packages.contents import Contents
 FONTS = Path(__file__).parent / "fonts"
 INK, SOFT, LINE = HexColor("#1b252d"), HexColor("#53616b"), HexColor("#d5dadd")
 MARGIN = 0.8 * inch
-WIDTH = letter[0] - 2 * MARGIN
+# The frame around a page takes 6 points on each side.
+WIDTH = letter[0] - 2 * MARGIN - 12
 
 BODY = ParagraphStyle("body", fontName="Plex", fontSize=10, leading=15, textColor=INK)
 BOLD = ParagraphStyle("bold", BODY, fontName="PlexBold")
@@ -216,9 +217,9 @@ def _record(page: dict[str, Any], picture: bytes | None) -> list[Any]:
             letter[1]
             - 2 * MARGIN
             - 14
-            - sum(part.wrap(WIDTH - 12, 999)[1] + part.getSpaceAfter() for part in top)
+            - sum(part.wrap(WIDTH, 999)[1] + part.getSpaceAfter() for part in top)
         )
-        scale = min((WIDTH - 12) / wide, room / high)
+        scale = min(WIDTH / wide, room / high)
         shown: list[Any] = [Image(io.BytesIO(picture), wide * scale, high * scale)]
     else:
         signed = f"Signed by {page['author']}" if page["signed"] == "yes" else "Not signed"
