@@ -62,5 +62,9 @@ def set_up_clinic(settings: Settings, clinic: str, time_zone: str, person: str, 
                 target_id=user_id,
             ),
         )
-    send_password_link(settings, email, "invite", token)
+    if not send_password_link(settings, email, "invite", token):
+        raise SystemExit(
+            "The clinic is set up, but the email could not be sent. Open the sign-in page and choose "
+            "Forgot password to get a new link."
+        )
     print(f"{person} has been sent a link to choose a password.")

@@ -56,6 +56,17 @@ services:
     depends_on:
       db: { condition: service_healthy }
 
+  # Run once by hand: docker compose run --rm setup --clinic "..." --name "..." --email ...
+  setup:
+    <<: *server
+    entrypoint: [prior-auth, setup]
+    profiles: [setup]
+    volumes: [owner-keys:/keys/owner:ro, app-keys:/keys/app:ro]
+    networks: [data, inside]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      mail: { condition: service_started }
+
   api:
     <<: *server
     environment:

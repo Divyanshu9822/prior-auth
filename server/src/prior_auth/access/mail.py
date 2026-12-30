@@ -18,7 +18,8 @@ WORDS = {
 
 def send_password_link(
     settings: Settings, email: str, purpose: Literal["invite", "reset"], token: str
-) -> None:
+) -> bool:
+    """False when the mail service did not take it."""
     subject, reason, lasts = WORDS[purpose]
     message = EmailMessage()
     message["Subject"], message["From"], message["To"] = subject, settings.mail_from, email
@@ -36,3 +37,5 @@ def send_password_link(
     except (OSError, smtplib.SMTPException) as error:
         # The full error can quote the person's email address.
         log.error("Password link could not be sent: %s", type(error).__name__)
+        return False
+    return True

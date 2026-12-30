@@ -45,7 +45,7 @@ def test_real_database_gets_one_clinic_and_never_demo_data(
                 load_demo(tried)
         with psycopg.connect(settings.owner_database) as conn:
             assert conn.execute("select count(*) from clinic").fetchone() == (0,)
-        monkeypatch.setattr(setup, "send_password_link", lambda *_: None)
+        monkeypatch.setattr(setup, "send_password_link", lambda *_: True)
         new = ("Clinic", "America/New_York", "Ada Admin", "ada@clinic.example")
         setup.set_up_clinic(settings, *new)
         with pytest.raises(SystemExit):
