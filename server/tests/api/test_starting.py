@@ -59,3 +59,12 @@ def test_without_an_ehr_staff_start_right_away(
     assert {item["status"] for item in data["items"]} == {"missing"}
     look = {"version": data["request"]["version"], "items": [data["items"][0]["id"]]}
     assert client.post(f"{path}/look-again", json=look).status_code == 409
+
+
+def test_a_wrong_detail_is_named_as_on_the_screen(signed_in: SignIn) -> None:
+    client = signed_in("priya")
+    answer = client.post("/api/requests", json=new(client, mrn="?", born="soon"))
+    assert answer.status_code == 422
+    assert answer.json()["detail"] == "Check these fields: Birth date, Record number (MRN)."
+    hidden = client.post("/api/requests", json=new(client) | {"checklist_id": "x", "round": 1})
+    assert "checklist_id" not in hidden.text

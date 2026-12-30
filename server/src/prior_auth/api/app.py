@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from prior_auth.access import people, sign_in_routes
 from prior_auth.api.context import SESSION_COOKIE, Services, find_person, source_of
+from prior_auth.api.fields import FIELDS
 from prior_auth.api.uploads import Uploads
 from prior_auth.audit import routes as activity
 from prior_auth.checklists import library
@@ -97,8 +98,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.exception_handler(RequestValidationError)
     async def not_valid(request: Request, error: RequestValidationError) -> JSONResponse:
         # The default answer repeats what was typed, which could be a password or a patient's name.
-        fields = sorted({str(e["loc"][-1]) for e in error.errors()})
-        return JSONResponse({"detail": f"Check these fields: {', '.join(fields)}."}, 422)
+        named = sorted({FIELDS[e["loc"][-1]] for e in error.errors() if e["loc"][-1] in FIELDS})
+        if not named:
+            return JSONResponse(
+                {"detail": "Some details are not valid. Check them and try again."}, 422
+            )
+        return JSONResponse({"detail": f"Check these fields: {', '.join(named)}."}, 422)
 
     api = APIRouter(prefix="/api")
     for module in (
