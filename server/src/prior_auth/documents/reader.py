@@ -91,7 +91,9 @@ class Reader:
         if filed is None:
             return named
         # A label on a scan can be misread, so a scan always has to name the patient.
-        trusted = pages_filed([page.text for page in pages], *who)
+        # Who the file itself names comes first, as if it were one more page.
+        file_names = "\n".join(pages[0].named) if pages else ""
+        trusted = pages_filed([file_names or " ", *(page.text for page in pages)], *who)[1:]
         return [
             ours or (page.read_by != "rapidocr" and fine)
             for page, ours, fine in zip(pages, named, trusted, strict=True)
