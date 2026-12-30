@@ -19,7 +19,7 @@ type Badge = [text: string, tone: Tone, icon: LucideIcon];
 
 const BADGES: Record<Status, Badge> = {
   new: ["New", "info", CircleDashed],
-  searching: ["Reading the record", "info", CircleDashed],
+  searching: ["In progress", "info", CircleDashed],
   needs_review: ["In review", "info", CircleDashed],
   waiting_for_doctor: ["Waiting for doctor", "quiet", Clock],
   ready: ["Ready to send", "good", CircleCheck],
