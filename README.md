@@ -4,7 +4,7 @@
 
 **Helps US healthcare providers prepare complete prior authorization requests, with proof for every payer requirement.**
 
-![The review screen: a payer checklist, the finding for one item, and the patient's note with the matching words highlighted.](docs/media/walkthrough.webp)
+https://github.com/user-attachments/assets/12b2a16a-6a12-40a5-a7c1-7a35e59a9607
 
 Many treatments need approval from Medicare or another payer before they are given. To get it, a provider must show that the patient's record meets the payer's coverage criteria. Finding that proof is slow, and one missing detail can delay care.
 
