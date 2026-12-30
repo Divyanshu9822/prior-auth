@@ -107,8 +107,49 @@ export interface ChecklistSummary {
   open_number: number | null;
 }
 
+export type PolicyChangeState = "open" | "in_review" | "approved" | "rejected";
+
+export interface PolicyCheck {
+  checklist_id: string;
+  /** False when the policy is not on a page the system may read. */
+  watched: boolean;
+  read_at: string | null;
+  failed: boolean;
+  change: PolicyChangeState | null;
+}
+
+/** Words of the policy, and whether the other version lacks them. */
+export type TextPiece = [text: string, changed: boolean];
+
+export interface PolicySuggestion {
+  id: string;
+  made_by: "ai" | "person";
+  action: "add" | "edit" | "retire";
+  item_key: string | null;
+  title: string | null;
+  current_wording: string | null;
+  suggested_wording: string | null;
+  policy_quote: string;
+  state: "open" | "accepted" | "changed" | "rejected";
+  final_wording: string | null;
+  decided_by: string | null;
+}
+
+export interface PolicyChange {
+  policy_version_id: string;
+  state: PolicyChangeState;
+  before_label: string;
+  label: string;
+  effective_from: string;
+  source_url: string;
+  changes: { before: TextPiece[]; after: TextPiece[] }[];
+  payer_note: string[];
+  suggestions: PolicySuggestion[];
+}
+
 export interface Rule {
   id: string;
+  key: string;
   section: string;
   title: string;
   wording: string;
@@ -140,6 +181,8 @@ export interface Checklist {
   region: string;
   policy_code: string;
   policy_title: string;
+  /** "system|code" of the EHR orders that mean this treatment. */
+  order_codes: string[];
   versions: ChecklistVersion[];
 }
 

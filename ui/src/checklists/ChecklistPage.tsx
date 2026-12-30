@@ -10,8 +10,11 @@ import { hasRole, usePerson } from "../shared/session";
 import { useToast } from "../shared/Toast";
 import type { Checklist, ChecklistVersion } from "../shared/types";
 import { FormDialog } from "../shared/FormDialog";
+import { OrderCodes } from "./OrderCodes";
+import { PolicyChangePanel } from "./PolicyChangePanel";
 import { PolicyFields, policyIn } from "./PolicyFields";
 import { RuleTable } from "./RuleTable";
+import { usePolicyChange } from "./usePolicyChange";
 import { VersionActions } from "./VersionActions";
 
 const STATES = { draft: "draft", in_review: "waiting for approval", approved: "approved" };
@@ -28,9 +31,17 @@ export function ChecklistPage() {
     queryFn: () => api<Checklist>("GET", `/checklists/${id}`),
   });
 
+  const policy = usePolicyChange(id);
+
   async function changed(message: string) {
     await cache.invalidateQueries({ queryKey: ["checklists"] });
     say(message);
+  }
+
+  /** After a change to the draft, the draft is what the person wants to see. */
+  async function draftChanged(message: string) {
+    setChosen(null);
+    await changed(message);
   }
 
   async function startDraft(values: Record<string, string>) {
@@ -81,11 +92,26 @@ export function ChecklistPage() {
           )}
         </div>
       </div>
+      {policy.error && <Notice tone="bad">{messageOf(policy.error)}</Notice>}
+      {policy.data && (
+        <PolicyChangePanel
+          checklist={id}
+          change={policy.data}
+          rules={newest.rules}
+          onChanged={draftChanged}
+        />
+      )}
       <Facts version={version} />
       <VersionActions key={version.id} version={version} onChanged={changed} />
       <RuleTable
         version={version}
         canWrite={canWrite && version.state === "draft"}
+        onChanged={changed}
+      />
+      <OrderCodes
+        checklist={id}
+        codes={data.order_codes}
+        canChange={hasRole(person, "manager")}
         onChanged={changed}
       />
       {starting && <StartDraft onSave={startDraft} onClose={() => setStarting(false)} />}

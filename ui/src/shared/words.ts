@@ -100,6 +100,24 @@ const ACTIONS: Record<string, Words> = {
   rule_retired: (_, name) => `Retired a rule in a draft${to(name)}`,
   sent_for_review: (_, name) => `Sent a checklist for review${to(name)}`,
   sent_back: (_, name) => `Sent a checklist back${to(name)}`,
+  policy_check_planned: () => "Planned today's check of a policy page",
+  check_policy_started: () => "Opened a policy page to look for changes",
+  check_policy_failed: () => "Could not read a policy page, will try again",
+  check_policy_given_up: () => "Could not read a policy page today",
+  policy_checked: (outcome) => POLICY_CHECKED[outcome ?? ""] ?? "Checked a policy page",
+  suggest_changes_started: () => "Began comparing a policy change with a checklist",
+  suggest_changes_failed: () => "Could not suggest checklist changes, will try again",
+  suggest_changes_given_up: () => "Could not suggest checklist changes. Staff write them.",
+  changes_suggested: () => "Suggested checklist changes for a person to check",
+  nothing_suggested: () => "Found no checklist change to suggest",
+  suggestion_decided: (state, name) =>
+    `${state === "rejected" ? "Rejected" : "Accepted"} a suggested change${
+      state === "changed" ? " with other wording" : ""
+    }${to(name)}`,
+  own_wording_added: (_, name) => `Wrote own wording for a policy change${to(name)}`,
+  rules_still_right: (_, name) =>
+    `Marked the rules as still right after a policy change${to(name)}`,
+  order_codes_changed: (_, name) => `Changed the order codes${to(name)}`,
   version_approved: (_, name) => `Approved a checklist${to(name)}`,
   package_built: () => "Built the package",
   package_page_opened: () => "Opened a page of the package",
@@ -110,6 +128,14 @@ const ACTIONS: Record<string, Words> = {
   date_changed: () => "Changed the treatment date",
   closed: (why) => `Closed the request: ${CLOSED[why ?? ""] ?? why}`,
   decided: (outcome) => `Recorded the decision: ${outcome?.replaceAll("_", " ")}`,
+};
+
+const POLICY_CHECKED: Record<string, string> = {
+  same: "Checked a policy page. Nothing changed.",
+  changed: "Checked a policy page and found a change",
+  failed: "Could not read a policy page",
+  went_back: "A policy page shows an earlier text again. Check it by hand.",
+  license: "Did not read a policy page, because it asks a person to accept a license first",
 };
 
 const FAILED: Record<string, string> = {

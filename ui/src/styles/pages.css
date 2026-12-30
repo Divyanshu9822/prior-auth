@@ -262,3 +262,61 @@
 .settings input[type="number"] {
   max-width: 120px;
 }
+
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  list-style: none;
+}
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--soft);
+}
+.steps .done {
+  color: var(--good);
+}
+.steps .now {
+  color: var(--ink);
+  font-weight: 600;
+}
+.policy {
+  max-height: 320px;
+  margin-top: 4px;
+  padding: 16px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--subtle);
+  line-height: 24px;
+}
+.policy ins {
+  background: var(--good-bg);
+  color: var(--good);
+  font-weight: 600;
+}
+.policy del {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+.panel .rule {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.panel h4 {
+  margin: 0;
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 500;
+}
+.codes {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+}
+.codes li {
+  display: flex;
+  gap: 16px;
+}

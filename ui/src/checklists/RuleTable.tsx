@@ -3,14 +3,9 @@ import { useState } from "react";
 
 import { api } from "../shared/api";
 import { Area, Field } from "../shared/Field";
-import type { AppliesTo, ChecklistVersion, Rule } from "../shared/types";
+import type { ChecklistVersion, Rule } from "../shared/types";
 import { FormDialog } from "../shared/FormDialog";
-
-const APPLIES: Record<AppliesTo, string> = {
-  both: "Every treatment",
-  first: "First treatment",
-  repeat: "Repeat treatment",
-};
+import { APPLIES } from "./applies";
 
 interface Props {
   version: ChecklistVersion;

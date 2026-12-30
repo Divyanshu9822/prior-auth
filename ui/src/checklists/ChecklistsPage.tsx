@@ -14,6 +14,8 @@ import { FormDialog } from "../shared/FormDialog";
 import { Library } from "./Library";
 import { LimitFields, limitsIn } from "./LimitFields";
 import { PolicyFields, policyIn } from "./PolicyFields";
+import { LastChecked, PolicyState } from "./PolicyState";
+import { usePolicyChecks } from "./usePolicyChange";
 
 export function ChecklistsPage() {
   const canWrite = hasRole(usePerson(), "specialist", "manager");
@@ -23,12 +25,15 @@ export function ChecklistsPage() {
     queryFn: () => api<ChecklistSummary[]>("GET", "/checklists"),
   });
 
+  const checks = usePolicyChecks();
+
   return (
     <div className="page-body">
       <div className="page-head">
         <div>
           <h1>Checklists</h1>
           <p className="soft">What each payer wants to see before a treatment.</p>
+          {checks.data && <LastChecked checks={checks.data} />}
         </div>
         {canWrite && (
           <button className="btn main" onClick={() => setAdding(true)}>
@@ -38,6 +43,7 @@ export function ChecklistsPage() {
         )}
       </div>
       {list.isError && <Notice tone="bad">{messageOf(list.error)}</Notice>}
+      {checks.isError && <Notice tone="bad">{messageOf(checks.error)}</Notice>}
       {list.data?.length === 0 && (
         <div className="table-wrap empty">
           <h2>No checklists yet</h2>
@@ -66,7 +72,16 @@ export function ChecklistsPage() {
                     {row.payer}
                     <div className="soft small">{row.region}</div>
                   </td>
-                  <td>{row.policy_code}</td>
+                  <td>
+                    {row.policy_code}
+                    {checks.data
+                      ?.filter((check) => check.checklist_id === row.id)
+                      .map((check) => (
+                        <div key={check.checklist_id}>
+                          <PolicyState check={check} />
+                        </div>
+                      ))}
+                  </td>
                   <td>
                     {row.in_use && row.effective_from ? (
                       <>
