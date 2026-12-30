@@ -221,7 +221,6 @@ create table request (
   foreign key (assigned_to, clinic_id) references app_user (id, clinic_id)
 );
 -- The work list: open requests in one clinic, most urgent first.
-create unique index one_per_order on request (clinic_id, ehr_order_id) where ehr_order_id is not null and previous_request_id is null;
 create index request_worklist on request (clinic_id, planned_on, id) where status <> 'closed';
 create index on request (assigned_to) where status <> 'closed';
 create index on request (patient_id);
