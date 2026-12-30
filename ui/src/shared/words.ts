@@ -76,7 +76,7 @@ const ACTIONS: Record<string, Words> = {
     `${how === "all" ? "Checked the EHR for new orders" : "Checked part of the EHR for new orders"}${amount(count, "new request")}`,
   request_found: () => "Started a request for an order in the EHR",
   approval_needed: () => "Confirmed that approval is needed",
-  new_notes_asked: () => "Asked to check for new notes",
+  new_notes_asked: () => "Asked to look at the record again",
   fetch_record_started: () => "Began reading the record from the EHR",
   fetch_record_failed: () => "Could not read the record from the EHR, will try again",
   fetch_record_given_up: () => "Could not read the record from the EHR",

@@ -60,8 +60,9 @@ def progress(request_id: UUID, shared: Shared, person: Staff) -> dict[str, bool]
 
 @router.post("/requests/{request_id}/look-again")
 def look_again(request_id: UUID, sent: Look, shared: Shared, person: Specialist) -> dict[str, Any]:
-    if not shared.settings.reads_ehr:
-        raise HTTPException(409, "No EHR is connected. Add the new note as a file.")
+    """For a doctor's new note, and for a record that could not be read or searched the first time."""
+    if not (shared.settings.reads_ehr or shared.settings.searches):
+        raise HTTPException(409, "No EHR or AI is connected. Add the note as a file.")
     with acting_as(shared.pool, person.id) as conn:
         patient = patient_of(conn, request_id)
         current = conn.execute(

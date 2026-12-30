@@ -101,7 +101,7 @@ function List({ data, onChoose }: { data: Background; onChoose: () => void }) {
               {nameOf(one.request_id)}
               <div className="soft small">
                 {one.failed
-                  ? "Could not finish. Look again, or add the proof yourself."
+                  ? "Could not finish. Search again, or add the proof yourself."
                   : "Done, ready for you to look at"}
               </div>
             </div>

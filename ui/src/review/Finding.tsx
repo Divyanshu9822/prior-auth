@@ -209,8 +209,13 @@ function Actions({
   const reopen = useSubmit(act("reopen", {}, `Reopened: ${item.title}`, true));
   const end = (outcome: string, message: string) => act("end-question", { outcome }, message, true);
   const cannot = useSubmit(end("cannot_confirm", "Recorded. Look for another source."));
+  // What could not be read for one item could not be read for the others either.
+  const again =
+    item.status === "could_not_check"
+      ? data.items.filter((one) => one.status === item.status && !isDone(one))
+      : [item];
   const look = useSubmit(async () => {
-    onFinished(await send("/look-again", { items: [item.id] }), true);
+    onFinished(await send("/look-again", { items: again.map((one) => one.id) }), true);
   });
   const problem = look.problem ?? confirm.problem ?? reopen.problem ?? cannot.problem;
 
@@ -286,6 +291,11 @@ function Actions({
           {item.status === "unclear" && proof && signed && (
             <button className="btn main" disabled={busy} onClick={(e) => void confirm.submit(e)}>
               Use “{proof.value}”
+            </button>
+          )}
+          {item.status === "could_not_check" && (session.reads_ehr || session.searches) && (
+            <button className="btn main" disabled={busy} onClick={(e) => void look.submit(e)}>
+              Search again
             </button>
           )}
           {ask}

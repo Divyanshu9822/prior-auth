@@ -75,7 +75,7 @@ test("the list says what waits, what is tried again and what failed", async ({ p
     "Waiting to search for proof, 2 ahead",
     "Checking files, 12 of 47 done",
     "Could not read the record, trying again",
-    "Could not finish. Look again, or add the proof yourself.",
+    "Could not finish. Search again, or add the proof yourself.",
   ])
     await expect(list.getByText(text)).toBeVisible();
   running = [];
@@ -85,4 +85,26 @@ test("the list says what waits, what is tried again and what failed", async ({ p
 test("an administrator does not see patients' background work", async ({ page }) => {
   await signIn(page, "Alex");
   await expect(page.getByRole("button", { name: "Nothing running" })).toHaveCount(0);
+});
+
+test("a record that could not be checked can be searched again", async ({ page }) => {
+  await signIn(page, "Dana");
+  await page.goto("/work");
+  let asked: string[] = [];
+  // Every item of this request, as they are after the EHR could not be reached.
+  await page.route(/\/api\/requests\/[0-9a-f-]+$/, async (route) => {
+    const answer = await route.fetch();
+    const data = await answer.json();
+    if (!asked.length) for (const item of data.items) item.status = "could_not_check";
+    await route.fulfill({ response: answer, json: data });
+  });
+  await page.route("**/look-again", (route) => {
+    asked = route.request().postDataJSON().items;
+    return route.continue();
+  });
+  await page.getByRole("link", { name: "James Demo" }).click();
+  await page.getByRole("button", { name: "Search again" }).click();
+  await expect(page.getByText(/You can leave this page\.$/)).toBeVisible();
+  expect(asked).toHaveLength(15);
+  await expect(page.getByText(/You can leave this page\.$/)).toBeHidden({ timeout: 15_000 });
 });
