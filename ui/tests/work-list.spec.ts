@@ -53,6 +53,20 @@ for (const width of [390, 768, 1280]) {
   });
 }
 
+test("a manager sees every column on a small laptop", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await signIn(page, "Marcus Demo");
+  for (const [link, name] of [
+    ["Overview", "Next to send"],
+    ["Work list", "Requests"],
+  ] as const) {
+    await page.getByRole("link", { name: link, exact: true }).click();
+    const table = page.getByRole("region", { name });
+    await expect(table).toBeVisible();
+    expect(await table.evaluate((box) => box.scrollWidth - box.clientWidth), name).toBe(0);
+  }
+});
+
 test("only the parts inside the page scroll", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 760 });
   await signIn(page, "Marcus Demo");

@@ -102,9 +102,8 @@ function NextToSend({ rows }: { rows: WorkItem[] }) {
                 <tr key={row.id}>
                   <td className="when">
                     <Link to={`/requests/${row.id}`}>{row.name}</Link>
-                    <div className="soft small num">
-                      {showDay(row.born)}, MRN {row.mrn}
-                    </div>
+                    <div className="soft small num">{showDay(row.born)}</div>
+                    <div className="soft small num">MRN {row.mrn}</div>
                   </td>
                   <td className="when num">
                     {day ? showDay(day) : "Not planned yet"}
@@ -113,7 +112,7 @@ function NextToSend({ rows }: { rows: WorkItem[] }) {
                   <td>
                     <Status text={text} tone={tone} icon={icon} />
                   </td>
-                  <td>
+                  <td className="next">
                     {step}
                     <div className="soft small">{why}</div>
                   </td>

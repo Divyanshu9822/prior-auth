@@ -58,9 +58,8 @@ function Row({ row }: { row: WorkItem }) {
     <tr>
       <td className="when">
         <Link to={`/requests/${row.id}`}>{row.name}</Link>
-        <div className="soft small num">
-          {showDay(row.born)}, MRN {row.mrn}
-        </div>
+        <div className="soft small num">{showDay(row.born)}</div>
+        <div className="soft small num">MRN {row.mrn}</div>
       </td>
       <td>
         {row.treatment_name ?? "No checklist yet"}
@@ -82,7 +81,7 @@ function Row({ row }: { row: WorkItem }) {
         <Status text={text} tone={tone} icon={icon} />
         <StepLine id={row.id} />
       </td>
-      <td>
+      <td className="next">
         {step}
         <div className="soft small">{why}</div>
       </td>
@@ -99,7 +98,13 @@ function Row({ row }: { row: WorkItem }) {
 
 function SendBy({ row, today }: { row: WorkItem; today: string }) {
   const day = sendBy(row);
-  if (!day) return <span className="soft">{row.sent_on && `Sent ${showDay(row.sent_on)}`}</span>;
+  if (!day)
+    return row.sent_on ? (
+      <>
+        {showDay(row.sent_on)}
+        <div className="soft small">sent</div>
+      </>
+    ) : null;
   return (
     <>
       {daysBetween(today, day) <= HURRY ? (

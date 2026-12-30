@@ -42,7 +42,27 @@
   white-space: nowrap;
 }
 .worklist table {
-  min-width: 1180px;
+  min-width: 960px;
+}
+.worklist .next {
+  min-width: 142px;
+}
+.worklist select {
+  width: 128px;
+  text-overflow: ellipsis;
+}
+/* On a small laptop the seven columns share the width more tightly, so none is cut off. */
+@media (max-width: 1360px) {
+  .worklist :is(th, td):not(:first-child) {
+    padding-left: 8px;
+  }
+  .worklist :is(th, td):not(:last-child) {
+    padding-right: 8px;
+  }
+  .worklist .status {
+    max-width: 160px;
+    white-space: normal;
+  }
 }
 .log table {
   min-width: 720px;
