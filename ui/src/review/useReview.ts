@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { BACKGROUND } from "../background/useBackground";
 import { api, ApiError } from "../shared/api";
 import type { OpenRequest } from "../shared/types";
 
@@ -23,7 +24,12 @@ export function useReview(id: string) {
     // A result from the round before would end this one too early.
     gcTime: 0,
     queryFn: async () => {
-      const now = await api<{ working: boolean }>("GET", `/requests/${id}/progress`);
+      const now = await api<{ working: boolean }>(
+        "GET",
+        `/requests/${id}/progress`,
+        undefined,
+        true,
+      );
       if (!now.working) {
         await cache.invalidateQueries({ queryKey: key });
         void cache.invalidateQueries({ queryKey: ["work"] });
@@ -38,6 +44,7 @@ export function useReview(id: string) {
     try {
       const answer = await api<OpenRequest>("POST", `/requests/${id}${path}`, { version, ...body });
       cache.setQueryData(key, answer);
+      void cache.invalidateQueries({ queryKey: BACKGROUND });
       void cache.invalidateQueries({ queryKey: ["work"] });
       void cache.invalidateQueries({ queryKey: ["history", id] });
       return answer;

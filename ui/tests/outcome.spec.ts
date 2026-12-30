@@ -36,7 +36,7 @@ test("a refusal becomes a new try", async ({ page }) => {
   await page.getByLabel("Medicines tried").check();
   await expectAccessible(page);
   await page.getByRole("button", { name: "Start a new try" }).click();
-  await expect(page.getByText(/The note does not give the dose/)).toBeVisible();
+  await expect(page.getByText(/^Look at this again.*does not give the dose/)).toBeVisible();
   await page.getByRole("button", { name: "Decision" }).click();
   await page.getByRole("link", { name: "Open the earlier try" }).click();
   await expect(page.getByText("A new try replaced this request.")).toBeVisible();

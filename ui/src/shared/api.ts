@@ -17,10 +17,17 @@ export function onSignedOut(callback: () => void) {
   whenSignedOut = callback;
 }
 
-export async function api<T = void>(method: Method, path: string, body?: unknown): Promise<T> {
+/** `byItself` marks what a screen asks on a timer, so it does not count as someone using the app. */
+export async function api<T = void>(
+  method: Method,
+  path: string,
+  body?: unknown,
+  byItself = false,
+): Promise<T> {
   const form = body instanceof FormData;
   const headers: Record<string, string> = { "X-Prior-Auth": "1" };
   if (!form) headers["Content-Type"] = "application/json";
+  if (byItself) headers["X-By-Itself"] = "1";
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {

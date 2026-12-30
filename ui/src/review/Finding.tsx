@@ -1,5 +1,6 @@
 import { Check, CircleCheck, FileText, LoaderCircle, TriangleAlert } from "lucide-react";
 
+import { useStep } from "../background/useBackground";
 import { showDay } from "../shared/dates";
 import { Notice } from "../shared/Notice";
 import { Status } from "../shared/Status";
@@ -48,6 +49,7 @@ interface Props {
 
 export function Finding(props: Props) {
   const { item, data, proof, form, place, send, onForm, onProof, onFinished, onReturn } = props;
+  const step = useStep(data.request.id);
   const [text, tone, icon] = badgeOf(item);
   const path = `/items/${item.id}`;
   const answer = isDone(item)
@@ -92,7 +94,7 @@ export function Finding(props: Props) {
         {data.working && !isDone(item) && (
           <p className="soft with-icon" role="status">
             <LoaderCircle className="icon turning" aria-hidden />
-            Checking the record. This can take a few minutes.
+            {step ?? "Checking the record"}. You can leave this page.
           </p>
         )}
         <BeforeAfter item={item} />

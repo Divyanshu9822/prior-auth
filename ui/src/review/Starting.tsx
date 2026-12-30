@@ -1,6 +1,7 @@
 import { LoaderCircle } from "lucide-react";
 import type { FormEvent } from "react";
 
+import { useStep } from "../background/useBackground";
 import { Notice } from "../shared/Notice";
 import { hasRole, usePerson } from "../shared/session";
 import type { OpenRequest } from "../shared/types";
@@ -14,17 +15,18 @@ interface Props {
 
 /** Shown before there is a filled checklist to work on. */
 export function Starting({ data, send }: Props) {
+  const step = useStep(data.request.id);
   if (data.request.status === "new") return <ConfirmNeeded data={data} send={send} />;
   return (
     <div className="page-body">
       <div className="panel stack" role="status">
         <h2 className="with-icon">
           <LoaderCircle className="icon turning" aria-hidden />
-          Reading the record
+          {step ?? "Reading the record"}
         </h2>
         <p className="soft">
-          The record is read and searched for each item on the checklist. This can take a few
-          minutes. You can leave this page and come back.
+          The record is read and searched for each item on the checklist. It carries on when you
+          leave this page. The top bar shows when it is done.
         </p>
       </div>
     </div>

@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { FormEvent } from "react";
 
+import { BACKGROUND } from "../background/useBackground";
 import { api } from "../shared/api";
 import { Field } from "../shared/Field";
 import { usePerson, useSession } from "../shared/session";
@@ -32,6 +33,7 @@ export function FileForm({ requestId, onAdded, onCancel }: Props) {
           kind: form.get("kind"),
         })
       : await api<{ id: string }>("POST", `/requests/${requestId}/documents`, form);
+    void cache.invalidateQueries({ queryKey: BACKGROUND });
     await cache.invalidateQueries({ queryKey: ["request", requestId] });
     onAdded(made.id);
   }

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 
+import { BACKGROUND } from "../background/useBackground";
 import { api } from "../shared/api";
 import { Field } from "../shared/Field";
 import { FormDialog } from "../shared/FormDialog";
@@ -30,6 +31,7 @@ export function StartRequest({ onClose }: { onClose: () => void }) {
       round,
       planned_on,
     });
+    void cache.invalidateQueries({ queryKey: BACKGROUND });
     await cache.invalidateQueries({ queryKey: ["work"] });
     void navigate(`/requests/${made.id}`);
   }

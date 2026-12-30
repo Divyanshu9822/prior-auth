@@ -122,7 +122,7 @@ test("a request can be started by hand", async ({ page }) => {
   await expectAccessible(page);
   await page.getByRole("button", { name: "Start request" }).click();
   await expect(page.getByRole("heading", { name: "Nora Invented" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Reading the record" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /record|files?|proof/i })).toBeVisible();
   await expect(page.getByText("0 of 15 confirmed")).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("mark")).toContainText("throbbing");
   await page.getByRole("button", { name: /^Migraine days a month/ }).click();

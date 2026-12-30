@@ -12,6 +12,7 @@ import {
 import type { ReactNode } from "react";
 import { NavLink } from "react-router";
 
+import { BackgroundWork } from "../background/BackgroundWork";
 import { hasRole, usePerson, useSession } from "../shared/session";
 import { useIdleLock } from "../shared/useIdleLock";
 import { ROLES } from "../shared/words";
@@ -69,6 +70,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <header className="top">
         {staff ? <FindPatient /> : <span />}
         <div className="account">
+          {staff && <BackgroundWork />}
           <div className="who">
             <strong>{person.name}</strong>
             <span className="soft small">{person.roles.map((r) => ROLES[r]).join(", ")}</span>

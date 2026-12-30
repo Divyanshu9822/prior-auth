@@ -1,6 +1,7 @@
 import { CircleAlert } from "lucide-react";
 import { Link } from "react-router";
 
+import { StepLine } from "../background/StepLine";
 import { daysBetween, fromToday, showDay } from "../shared/dates";
 import { hasRole, usePerson } from "../shared/session";
 import { Status } from "../shared/Status";
@@ -79,6 +80,7 @@ function Row({ row }: { row: WorkItem }) {
       </td>
       <td>
         <Status text={text} tone={tone} icon={icon} />
+        <StepLine id={row.id} />
       </td>
       <td>
         {step}

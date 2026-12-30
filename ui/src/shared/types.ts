@@ -285,6 +285,22 @@ export interface Decision {
   recorded_by: string;
 }
 
+export interface Running {
+  /** Empty for work that belongs to no patient. */
+  request_id: string | null;
+  step: "read" | "check" | "search" | "orders" | "suggest";
+  state: "waiting" | "running" | "again";
+  ahead: number;
+  done: number;
+  total: number;
+}
+
+export interface Background {
+  running: Running[];
+  ended: { request_id: string; failed: boolean; ended_at: string }[];
+  usual_seconds: number | null;
+}
+
 export interface OpenRequest {
   request: WorkItem;
   can_edit: boolean;

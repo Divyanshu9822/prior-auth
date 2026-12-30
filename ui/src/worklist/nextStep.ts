@@ -78,7 +78,7 @@ export function nextStep(r: WorkItem, today: string): [step: string, why: string
     case "new":
       return ["Check the insurance", `The EHR does not clearly show ${payerOf(r)}`];
     case "searching":
-      return ["Nothing yet", "The record is being read"];
+      return ["Nothing yet", "You are told when it is done"];
     case "closed":
       return ["Nothing to do", "This request is closed"];
     case "ready":

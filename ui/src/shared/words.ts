@@ -63,6 +63,7 @@ const ACTIONS: Record<string, Words> = {
   refused_by_role: () => "Tried something their role does not allow",
   activity_viewed: () => "Viewed the activity log",
   activity_exported: () => "Exported the activity log",
+  background_viewed: () => "Looked at what runs in the background",
   work_list_viewed: () => "Viewed the work list",
   patients_searched: () => "Searched for a patient",
   record_read: (how, _, count) =>
