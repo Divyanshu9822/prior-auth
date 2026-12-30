@@ -1,16 +1,35 @@
-import { Check, CircleCheck, FileText } from "lucide-react";
+import { Check, CircleCheck, FileText, LoaderCircle, TriangleAlert } from "lucide-react";
 
 import { showDay } from "../shared/dates";
 import { Notice } from "../shared/Notice";
 import { Status } from "../shared/Status";
+import { useSession } from "../shared/session";
 import { useToast } from "../shared/Toast";
 import type { Item, OpenRequest, Proof } from "../shared/types";
 import { useSubmit } from "../shared/useSubmit";
+import { BeforeAfter } from "./BeforeAfter";
 import type { Form, Place } from "./Checklist";
 import { AskForm, NotNeededForm, ProofForm, WrongForm } from "./forms";
 import { FileForm } from "./FileForm";
-import { badgeOf, isDone, reasonFor, signedBy } from "./itemWords";
+import { badgeOf, isDone, isWaiting, reasonFor, signedBy } from "./itemWords";
+import { useUndo } from "./useUndo";
 import type { Send } from "./useReview";
+
+const NOT_READ = "Not read: ";
+
+/** The EHR's own names for parts of a record, in plain words. */
+const PARTS: Record<string, string> = {
+  DocumentReference: "some notes",
+  Condition: "diagnoses",
+  MedicationRequest: "medicines",
+  AllergyIntolerance: "allergies",
+  Observation: "results and scores",
+  Procedure: "procedures",
+};
+const partOf = (line: string) => {
+  const name = line.slice(NOT_READ.length);
+  return PARTS[name] ?? name;
+};
 
 interface Props {
   item: Item;
@@ -68,14 +87,25 @@ export function Finding(props: Props) {
             {data.previous.reasons}
           </Notice>
         )}
-        {item.status === "missing" && !isDone(item) && item.looked_in.length > 0 && (
+        {data.working && !isDone(item) && (
+          <p className="soft with-icon" role="status">
+            <LoaderCircle className="icon turning" aria-hidden />
+            Checking the record. This can take a few minutes.
+          </p>
+        )}
+        <BeforeAfter item={item} />
+        {["missing", "could_not_check"].includes(item.status) && item.looked_in.length > 0 && (
           <div>
             <h3>Where the search looked</h3>
             <ul className="searched">
               {item.looked_in.map((where) => (
                 <li key={where}>
-                  <Check className="icon" aria-hidden />
-                  {where}
+                  {where.startsWith(NOT_READ) ? (
+                    <TriangleAlert className="icon warn" aria-hidden />
+                  ) : (
+                    <Check className="icon" aria-hidden />
+                  )}
+                  {where.startsWith(NOT_READ) ? `Not read: ${partOf(where)}` : where}
                 </li>
               ))}
             </ul>
@@ -143,12 +173,17 @@ function Sources({
 
 function Actions({ item, data, proof, send, path, onForm, onFinished }: Props & { path: string }) {
   const say = useToast();
+  const undo = useUndo(send, onFinished);
+  const { session } = useSession();
   const signed = data.documents.find((doc) => doc.id === proof?.document_id)?.signed === "yes";
   const act =
     (action: string, body: object, message: string, stay = false) =>
     async () => {
       const answer = await send(`${path}/${action}`, body);
-      say(answer.request.status === "ready" ? "Every item is confirmed." : message);
+      say(
+        answer.request.status === "ready" ? "Every item is confirmed." : message,
+        action === "confirm" ? undo(item, answer) : undefined,
+      );
       onFinished(answer, stay);
     };
   const confirm = useSubmit(
@@ -161,7 +196,10 @@ function Actions({ item, data, proof, send, path, onForm, onFinished }: Props & 
   const reopen = useSubmit(act("reopen", {}, `Reopened: ${item.title}`, true));
   const end = (outcome: string, message: string) => act("end-question", { outcome }, message, true);
   const cannot = useSubmit(end("cannot_confirm", "Recorded. Look for another source."));
-  const problem = confirm.problem ?? reopen.problem ?? cannot.problem;
+  const look = useSubmit(async () => {
+    onFinished(await send("/look-again", { items: [item.id] }), true);
+  });
+  const problem = look.problem ?? confirm.problem ?? reopen.problem ?? cannot.problem;
 
   if (!data.can_edit)
     return (
@@ -190,7 +228,7 @@ function Actions({ item, data, proof, send, path, onForm, onFinished }: Props & 
       Not needed
     </button>
   );
-  const busy = confirm.busy || reopen.busy || cannot.busy;
+  const busy = data.working || look.busy || confirm.busy || reopen.busy || cannot.busy;
 
   return (
     <footer>
@@ -206,8 +244,13 @@ function Actions({ item, data, proof, send, path, onForm, onFinished }: Props & 
         ) : (
           <span className="soft">Nothing to do for this item.</span>
         )
-      ) : item.question ? (
+      ) : isWaiting(item) ? (
         <>
+          {session.reads_ehr && (
+            <button className="btn main" disabled={busy} onClick={(e) => void look.submit(e)}>
+              Check for new notes
+            </button>
+          )}
           {own}
           <button className="btn" disabled={busy} onClick={(e) => void cannot.submit(e)}>
             Doctor cannot confirm

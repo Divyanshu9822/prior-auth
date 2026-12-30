@@ -49,7 +49,7 @@ def find_proof(desk: Desk, job: Job) -> None:
         for item in items:
             if item.id in still_open:
                 facts = found.facts.get(item.name, []) if found else []
-                saver.save(item, facts, looked, gaps=bool(not_checked))
+                saver.save(item, facts, pages, looked, gaps=bool(not_checked))
         move_on(conn, request)
         desk.queue.finish(conn, job, "proof_searched")
 

@@ -202,7 +202,10 @@ def test_the_longest_allowed_text_still_fits() -> None:
         {"wording": long * 48, "status": "not_needed", "reason": "x" * 300, "proofs": []},
         {"wording": "a\n" * 1000, "status": "not_needed", "reason": "y", "proofs": []},
     ]
-    assert build(Contents(request, answers), [], {}, made_up=True)[1] > 2
+    outline = build(Contents(request, answers), [], {}, made_up=True)[1]
+    assert outline[:2] == ["Request details", "Proof index"]
+    assert len(outline) > 2
+    assert set(outline[2:]) == {"Proof index"}
 
 
 def test_history_and_older_activity_are_recorded(signed_in: SignIn) -> None:

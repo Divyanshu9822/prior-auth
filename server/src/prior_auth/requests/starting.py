@@ -1,4 +1,4 @@
-"""Starting a request by hand, for a clinic that has not connected its EHR."""
+"""Starting a request by hand, for an order the EHR did not show or a clinic without a connected EHR."""
 
 from datetime import date
 from typing import Annotated, Literal
@@ -10,6 +10,7 @@ from pydantic import BaseModel, StringConstraints
 from prior_auth.api.context import ONE_LINE, Shared, note
 from prior_auth.db import acting_as
 from prior_auth.requests.review_routes import Specialist
+from prior_auth.requests.searching import fill_checklist, start_search
 
 router = APIRouter(tags=["requests"])
 
@@ -59,22 +60,30 @@ def start(new: NewRequest, shared: Shared, person: Specialist) -> dict[str, UUID
             ).fetchone()
             if not made:
                 raise HTTPException(409, "Someone just added this record number. Try again.")
+        has_pages = (
+            found
+            and conn.execute(
+                "select from document where patient_id = %s limit 1", [patient]
+            ).fetchone()
+            is not None
+        )
+        settings = shared.settings
+        searching = settings.reads_ehr or (settings.searches and has_pages)
         conn.execute(
             """insert into request (id, clinic_id, patient_id, treatment, region, round, planned_on,
                  approval_needed, approval_reason, status, checklist_version_id, assigned_to)
-               values (%s, %s, %s, %s, %s, %s, %s, 'yes', 'Started by staff', 'needs_review', %s, %s)""",
+               values (%s, %s, %s, %s, %s, %s, %s, 'yes', 'Started by staff', %s, %s, %s)""",
             [
                 request, person.clinic_id, patient, version["treatment"], version["region"],
-                new.round, new.planned_on, version["id"], person.id,
+                new.round, new.planned_on, "searching" if searching else "needs_review", version["id"], person.id,
             ],
         )  # fmt: skip
-        conn.execute(
-            """insert into item_result
-                 (request_id, patient_id, clinic_id, checklist_version_id, item_id, status)
-               select %s, %s, %s, version_id, id, 'missing' from checklist_item
-               where version_id = %s and not retired and applies_to in ('both', %s)""",
-            [request, patient, person.clinic_id, version["id"], new.round],
-        )
+        fill_checklist(
+            conn, person, request, patient, version["id"], new.round,
+            "could_not_check" if searching else "missing",
+        )  # fmt: skip
+        if searching:
+            start_search(conn, shared, person, request, patient)
         note(
             conn, shared, person, "request", "request_started",
             request_id=request, patient_id=patient,

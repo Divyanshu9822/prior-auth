@@ -2,10 +2,13 @@
 
 import logging
 import time
+from collections.abc import Callable, Sequence
+from uuid import UUID
 
 from prior_auth.ai.client import LocalAi
 from prior_auth.config import Settings
-from prior_auth.db import open_pool
+from prior_auth.db import Conn, open_pool
+from prior_auth.demo.worker import made_up
 from prior_auth.documents.files import DiskFiles
 from prior_auth.ehr import jobs as ehr
 from prior_auth.policies import jobs as policies
@@ -21,7 +24,12 @@ LOOK_FOR_DUE_WORK_EVERY = 60
 LEASE_MINUTES = 15
 
 TASKS: dict[str, Task] = {**ehr.TASKS, **proof.TASKS, **policies.TASKS}
-DUE = (ehr.add_due, policies.add_due, expiry.add_due)
+type AddDue = Callable[[Desk, Conn, UUID], None]
+DUE: Sequence[AddDue] = (ehr.add_due, policies.add_due, expiry.add_due)
+
+
+def task_for(desk: Desk, job: Job) -> Task:
+    return desk.instead.get(job.kind) or TASKS[job.kind]
 
 
 def run_once(desk: Desk) -> bool:
@@ -41,7 +49,7 @@ def run_once(desk: Desk) -> bool:
 
 def attempt(desk: Desk, job: Job) -> None:
     try:
-        TASKS[job.kind].run(desk, job)
+        task_for(desk, job).run(desk, job)
     except ClaimLost:
         raise
     except Exception as error:
@@ -56,16 +64,16 @@ def attempt(desk: Desk, job: Job) -> None:
 
 def stop(desk: Desk, job: Job, why: str) -> None:
     with desk.queue.saving(job) as conn:
-        TASKS[job.kind].gave_up(conn, job)
+        task_for(desk, job).gave_up(conn, job)
         desk.queue.give_up(conn, job, why)
 
 
-def add_due_jobs(desk: Desk) -> None:
+def add_due_jobs(desk: Desk, due: Sequence[AddDue] = DUE) -> None:
     """Each clinic in its own transaction, so one can never see another."""
     with desk.queue.pool.connection() as conn:
         clinics = [row["id"] for row in conn.execute("select clinic_ids() as id").fetchall()]
     for clinic in clinics:
-        for add_due in DUE:
+        for add_due in due:
             with desk.queue.pool.connection() as conn:
                 enter(conn, clinic)
                 add_due(desk, conn, clinic)
@@ -81,13 +89,16 @@ def open_desk(settings: Settings) -> Desk:
 
 def keep_working(settings: Settings) -> None:
     logging.basicConfig(level=logging.INFO)
-    desk = open_desk(settings)
+    desk, due = open_desk(settings), DUE
+    if settings.mode == "demo":
+        # No EHR and no policy site, so nothing to look up on its own.
+        desk, due = made_up(desk), (expiry.add_due,)
     next_look = 0.0
     while True:
         try:
             if time.monotonic() >= next_look:
                 next_look = time.monotonic() + LOOK_FOR_DUE_WORK_EVERY
-                add_due_jobs(desk)
+                add_due_jobs(desk, due)
             busy = run_once(desk)
         except Exception as error:
             log.error("%s in the worker", type(error).__name__)

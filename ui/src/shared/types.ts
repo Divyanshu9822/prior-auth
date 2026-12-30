@@ -17,6 +17,9 @@ export interface DemoAccounts {
 export interface Session {
   mode: "demo" | "real";
   person: Person | null;
+  /** What the worker can do here. Sent only to someone signed in. */
+  reads_ehr?: boolean;
+  searches?: boolean;
   demo?: DemoAccounts;
 }
 
@@ -216,6 +219,9 @@ export interface Proof {
   page: number | null;
   quote: string | null;
   value: string | null;
+  /** Only for a count from before or after treatment. */
+  number: number | null;
+  when: "before" | "after" | null;
 }
 
 export interface Item {
@@ -228,6 +234,10 @@ export interface Item {
   source_url: string;
   status: ItemStatus;
   looked_in: string[];
+  /** The nearest page when nothing answers the item. */
+  closest: { document_id: string; page: number } | null;
+  /** A page that came after the question suggests an answer. */
+  answered: boolean;
   settle_note: string | null;
   settled_by: string | null;
   settled_at: string | null;
@@ -258,6 +268,8 @@ export interface Package {
   id: string;
   number: number;
   pages: number;
+  /** What each page is, in order. */
+  outline: string[];
   built_at: string;
   built_by: string;
   /** False when the checklist changed after it was built. */
@@ -276,6 +288,8 @@ export interface Decision {
 export interface OpenRequest {
   request: WorkItem;
   can_edit: boolean;
+  /** The record is being read, a file is being checked or the search is running. */
+  working: boolean;
   items: Item[];
   documents: Doc[];
   package: Package | null;

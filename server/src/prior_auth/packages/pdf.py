@@ -96,7 +96,7 @@ class Numbered(Canvas):  # type: ignore[misc]
 
 def build(
     found: Contents, pages: list[dict[str, Any]], pictures: dict[Any, bytes], *, made_up: bool
-) -> tuple[bytes, int]:
+) -> tuple[bytes, list[str]]:
     """Page numbers can make the index longer, which moves the pages. So it is drawn until they hold still."""
     _load_fonts()
     places: dict[Any, int] = {}
@@ -111,7 +111,7 @@ def build(
 def _draw(
     found: Contents, pages: list[dict[str, Any]], pictures: dict[Any, bytes], made_up: bool,
     places: dict[Any, int],
-) -> tuple[bytes, int]:  # fmt: skip
+) -> tuple[bytes, list[str]]:  # fmt: skip
     r = found.request
     about = f"{r['name']}, born {day(r['born'])}, MRN {r['mrn']}"
 
@@ -129,7 +129,11 @@ def _draw(
         bottomMargin=MARGIN, title="Prior authorization request", author=r["clinic"],
     )  # fmt: skip
     document.build(story, canvasmaker=Page)
-    return out.getvalue(), document.page
+    starts = {places[key]: title for key, title in titles.items()}
+    outline = ["Request details"]
+    for number in range(2, document.page + 1):
+        outline.append(starts.get(number) or (outline[-1] if number > 2 else "Proof index"))
+    return out.getvalue(), outline
 
 
 def _table(rows: list[list[Any]], widths: list[float], *, headed: bool) -> Table:

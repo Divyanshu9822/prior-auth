@@ -1,7 +1,7 @@
 import { Circle } from "lucide-react";
 
 import type { Item } from "../shared/types";
-import { badgeOf, isDone } from "./itemWords";
+import { badgeOf, isDone, isWaiting } from "./itemWords";
 
 interface Props {
   items: Item[];
@@ -36,7 +36,7 @@ export function ItemList({ items, current, onOpen }: Props) {
               .filter((item) => item.section === section)
               .map((item) => {
                 const [text, tone, Icon] = badgeOf(item);
-                const calm = isDone(item) || (item.status === "found" && !item.question);
+                const calm = isDone(item) || (item.status === "found" && !isWaiting(item));
                 const hollow = item.status === "not_needed" || Icon === Circle;
                 return (
                   <li key={item.id}>

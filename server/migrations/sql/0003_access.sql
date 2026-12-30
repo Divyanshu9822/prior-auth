@@ -161,7 +161,7 @@ end $$;
 
 grant insert on patient, request, stored_file, document, doctor_question, doctor_question_item, item_result, proof, package, submission, decision to app_api;
 grant update (status, planned_on, round, region, approval_needed, approval_reason, checklist_version_id, assigned_to, version) on request to app_api;
-grant update (status, settled_by, settled_at, settle_note) on item_result to app_api;
+grant update (status, settled_by, settled_at, settle_note, before_settling) on item_result to app_api;
 grant update (state, decided_by, decided_at) on proof to app_api;
 grant update (outcome, document_id, closed_at, closed_by) on doctor_question_item to app_api;
 grant update (state) on stored_file to app_api, app_worker, app_reader, app_retention;
@@ -171,7 +171,7 @@ do $$
 declare rule record;
 begin
   for rule in select * from (values
-    ('patient', 'true'), ('request', 'status = ''needs_review'' and previous_request_id is null'),
+    ('patient', 'true'), ('request', 'status in (''needs_review'', ''searching'') and previous_request_id is null'),
     ('stored_file', 'kind in (''document'', ''package'') and state = ''saving'''),
     ('package', 'built_by = (select my_id())'),
     ('document', 'added_by = (select my_id()) and source = ''upload'' and usable = ''checking'''),
@@ -239,12 +239,37 @@ end $$;
 revoke all on function start_next_try from public;
 grant execute on function start_next_try to app_api;
 
+-- Takes back the last answer, for the person who gave it and only for a short time. Everything that changed with it
+-- carries the same moment, so exactly that comes back.
+create function take_back_answer(wanted_request uuid, wanted_item uuid) returns boolean language plpgsql security definer set search_path = public, pg_temp as $$
+declare answer item_result;
+begin
+  if not i_am('specialist') then raise exception 'only a specialist can take back an answer' using errcode = 'insufficient_privilege'; end if;
+  select * into answer from item_result
+    where request_id = wanted_request and item_id = wanted_item and clinic_id = my_clinic()
+      and settled_by = my_id() and settled_at > now() - interval '10 minutes' and before_settling is not null
+    for update;
+  if not found or exists (select from submission where request_id = wanted_request) then return false; end if;
+  update proof set state = 'rejected' where request_id = wanted_request and item_id = wanted_item
+    and decided_by = my_id() and decided_at = answer.settled_at and found_by = 'person' and state = 'accepted';
+  update proof set state = 'suggested', decided_by = null, decided_at = null
+    where request_id = wanted_request and item_id = wanted_item
+      and decided_by = my_id() and decided_at = answer.settled_at and found_by <> 'person';
+  update doctor_question_item set outcome = 'waiting', document_id = null, closed_at = null, closed_by = null
+    where request_id = wanted_request and item_id = wanted_item and closed_by = my_id() and closed_at = answer.settled_at;
+  update item_result set status = answer.before_settling, settled_by = null, settled_at = null, settle_note = null, before_settling = null
+    where request_id = wanted_request and item_id = wanted_item;
+  return true;
+end $$;
+revoke all on function take_back_answer from public;
+grant execute on function take_back_answer to app_api;
+
 -- The worker suggests. It can never accept proof, settle an item or record a decision.
 
 grant insert on patient, stored_file, document, item_result, proof, package, ai_run to app_worker;
 grant update (outcome, document_id, closed_at) on doctor_question_item to app_worker;
 grant update (status, version) on request to app_worker;
-grant update (status, looked_in) on item_result to app_worker;
+grant update (status, looked_in, closest) on item_result to app_worker;
 create policy worker_add on patient for insert to app_worker with check (clinic_id = (select job_clinic()));
 create policy worker_add on document for insert to app_worker with check (clinic_id = (select job_clinic()) and source = 'ehr' and usable <> 'yes');
 create policy worker_add on stored_file for insert to app_worker with check (clinic_id = (select job_clinic()) and kind in ('document', 'package') and state = 'saving');

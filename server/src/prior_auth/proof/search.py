@@ -2,10 +2,10 @@
 
 from dataclasses import dataclass, field
 
-from prior_auth.ai.client import LocalAi
 from prior_auth.proof.asking import LONGEST_ANSWER, batches, schema_for, write_prompt
 from prior_auth.proof.checking import check_facts
 from prior_auth.proof.facts import Fact, Item, Page
+from prior_auth.worker.desk import Ai
 
 
 @dataclass(slots=True)
@@ -15,7 +15,7 @@ class Search:
     refused: int = 0
 
 
-def search(ai: LocalAi, items: list[Item], pages: list[Page], context: int) -> Search:
+def search(ai: Ai, items: list[Item], pages: list[Page], context: int) -> Search:
     found = Search()
     schema = schema_for(items)
     for batch in batches(items, pages, context):

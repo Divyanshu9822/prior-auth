@@ -211,13 +211,16 @@ def fetch_record(desk: Desk, job: Job) -> None:
     fhir, adapter = open_ehr(desk.settings)
     with desk.queue.reading(job) as conn:
         patient = load_patient(conn, job)
-    reading = read_record(fhir, adapter, patient)
+    save_reading(desk, job, read_record(fhir, adapter, patient))
+
+
+def save_reading(desk: Desk, job: Job, reading: Reading) -> None:
     written: list[UUID] = []
     try:
         with desk.queue.saving(job) as conn:
             # Another job may have read the same patient in the meantime.
             conn.execute(
-                "select pg_advisory_xact_lock(hashtextextended(%s, 0))", [f"ehr {patient.id}"]
+                "select pg_advisory_xact_lock(hashtextextended(%s, 0))", [f"ehr {job.patient_id}"]
             )
             patient = load_patient(conn, job)
             work = Saving(desk, conn, job, patient)

@@ -53,6 +53,15 @@ class Settings(BaseSettings):
         return self
 
     @property
+    def reads_ehr(self) -> bool:
+        """The demo plays its own EHR and search, so every step can be seen there too."""
+        return self.mode == "demo" or bool(self.ehr_url)
+
+    @property
+    def searches(self) -> bool:
+        return self.mode == "demo" or bool(self.ai_url)
+
+    @property
     def secure_cookies(self) -> bool:
         return self.site_url.startswith("https://")
 

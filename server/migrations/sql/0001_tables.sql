@@ -343,6 +343,10 @@ create table item_result (
   item_id uuid not null,
   status text not null check (status in ('found', 'not_met', 'unclear', 'missing', 'could_not_check', 'not_needed')),
   looked_in jsonb not null default '[]',
+  -- The page that comes nearest when nothing answers the item.
+  closest jsonb,
+  -- What the item said before a person settled it, so that step can be taken back.
+  before_settling text,
   settled_by uuid,
   settled_at timestamptz,
   settle_note text,
@@ -429,6 +433,8 @@ create table package (
   number int not null,
   file_id uuid not null unique,
   pages int not null check (pages > 0),
+  -- What each page is, in order.
+  outline jsonb not null default '[]',
   fingerprint bytea not null,
   built_by uuid not null,
   built_at timestamptz not null default now(),

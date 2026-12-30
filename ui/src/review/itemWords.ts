@@ -25,10 +25,13 @@ const BADGES: Record<ItemStatus, Badge> = {
 
 export const isDone = (item: Item) => item.settled_by !== null || item.status === "not_needed";
 
+/** Asked, and no newer page suggests an answer yet. */
+export const isWaiting = (item: Item) => item.question !== null && !item.answered;
+
 export function badgeOf(item: Item): Badge {
   if (item.status === "not_needed") return BADGES.not_needed;
   if (item.settled_by) return ["Confirmed", "good", CircleCheck];
-  if (item.question) return ["Waiting for doctor", "quiet", Clock];
+  if (isWaiting(item)) return ["Waiting for doctor", "quiet", Clock];
   return BADGES[item.status];
 }
 
@@ -40,7 +43,10 @@ export function reasonFor(item: Item, documents: Doc[]): string {
   const pages = item.proofs.map((proof) => documents.find((doc) => doc.id === proof.document_id));
   if (item.status === "missing") return "Not found in the record";
   if (item.status === "not_met") return "The record does not meet this rule";
-  if (item.status === "could_not_check") return "Part of the record could not be read";
+  if (item.status === "could_not_check")
+    return item.looked_in.length > 0
+      ? "Part of the record could not be read"
+      : "The record was not searched for this";
   if (pages.length > 0 && pages.every((doc) => doc?.signed !== "yes"))
     return "The note is not signed";
   if (pages.length > 1) return "The pages do not agree";

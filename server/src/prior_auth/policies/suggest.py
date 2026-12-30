@@ -4,8 +4,8 @@ a person decides about each one."""
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from prior_auth.ai.client import LocalAi
 from prior_auth.policies.compare import Change, has_words
+from prior_auth.worker.desk import Ai
 
 MOST_AT_ONCE = 8000
 SHORTEST_QUOTE = 10
@@ -68,7 +68,7 @@ class Suggestion:
 
 
 def suggest(
-    ai: LocalAi, items: list[Item], changes: list[Change], before: str, after: str
+    ai: Ai, items: list[Item], changes: list[Change], before: str, after: str
 ) -> list[Suggestion]:
     checklist = "\n".join(f"{n}. {item.wording}" for n, item in enumerate(items, 1))
     found: dict[tuple[str, str | None], Suggestion] = {}

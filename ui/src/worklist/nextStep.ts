@@ -76,6 +76,7 @@ export function nextStep(r: WorkItem, today: string): [step: string, why: string
   if (r.ends_too_early) return ["Move the treatment or send again", `Approval ends ${valid}`];
   switch (r.status) {
     case "new":
+      return ["Check the insurance", `The EHR does not clearly show ${payerOf(r)}`];
     case "searching":
       return ["Nothing yet", "The record is being read"];
     case "closed":

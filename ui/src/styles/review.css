@@ -230,6 +230,58 @@
   width: 16px;
   color: var(--good);
 }
+.searched .icon.warn {
+  color: var(--warn);
+}
+.with-icon {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.turning {
+  animation: turn 1.2s linear infinite;
+}
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .turning {
+    animation: none;
+  }
+}
+.compare {
+  display: grid;
+  grid-template-columns: 62px 1fr 40px;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+.compare progress {
+  width: 100%;
+  height: 14px;
+  border: 0;
+  background: none;
+  appearance: none;
+}
+.compare progress::-webkit-progress-bar {
+  background: none;
+}
+.compare progress::-webkit-progress-value {
+  border-radius: 0 4px 4px 0;
+  background: var(--action);
+}
+.compare progress::-moz-progress-bar {
+  border-radius: 0 4px 4px 0;
+  background: var(--action);
+}
+.compare .old::-webkit-progress-value {
+  background: var(--before);
+}
+.compare .old::-moz-progress-bar {
+  background: var(--before);
+}
 .viewer {
   display: flex;
   flex-direction: column;
@@ -380,11 +432,37 @@
 }
 .package {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: 220px minmax(0, 1fr) 340px;
   min-height: 0;
 }
 .package > * {
   overflow: auto;
+}
+.thumbs {
+  padding: 16px 12px;
+  border-right: 1px solid var(--line);
+  background: var(--subtle);
+}
+.thumbs ol {
+  list-style: none;
+}
+.thumbs button {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.thumbs button:hover {
+  background: var(--action-bg);
+}
+.thumbs .icon {
+  flex: none;
+  color: var(--soft);
 }
 .pdf {
   display: grid;
@@ -451,6 +529,9 @@
   }
   .package > * {
     overflow: visible;
+  }
+  .thumbs {
+    display: none;
   }
   .send-side {
     order: -1;

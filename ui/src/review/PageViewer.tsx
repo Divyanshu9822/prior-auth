@@ -16,6 +16,7 @@ interface Props {
   open: { document_id: string; page: number } | null;
   quote: string;
   chosen: string;
+  isClosest: boolean;
   canUse: boolean;
   onOpen: (document: string, page: number) => void;
   onChoose: (words: string) => void;
@@ -109,7 +110,14 @@ export function PageViewer(props: Props) {
             photo needs a version with real text for now.
           </Notice>
         ) : (
-          <Sheet {...props} doc={doc} page={open.page} />
+          <>
+            {props.isClosest && (
+              <Notice tone="info">
+                Closest match in the record. It does not answer the question.
+              </Notice>
+            )}
+            <Sheet {...props} doc={doc} page={open.page} />
+          </>
         )}
       </div>
     </section>

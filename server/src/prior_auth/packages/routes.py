@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Response
 from psycopg.errors import RestrictViolation
+from psycopg.types.json import Jsonb
 
 from prior_auth.api.context import Person, Services, Shared, note
 from prior_auth.db import Conn, acting_as
@@ -65,7 +66,7 @@ def build_package(
             for page in pages
             if page["object_key"]
         }
-        pdf, count = build(found, pages, pictures, made_up=shared.settings.mode == "demo")
+        pdf, outline = build(found, pages, pictures, made_up=shared.settings.mode == "demo")
 
     file_id, name = uuid4(), uuid4()
     try:
@@ -86,10 +87,11 @@ def build_package(
                 ],
             )  # fmt: skip
             conn.execute(
-                """insert into package (request_id, patient_id, clinic_id, number, file_id, pages, fingerprint, built_by)
-                   select %(r)s, %(p)s, %(c)s, 1 + count(*), %(f)s, %(n)s, %(seal)s, %(me)s from package where request_id = %(r)s""",
+                """insert into package (request_id, patient_id, clinic_id, number, file_id, pages, outline, fingerprint, built_by)
+                   select %(r)s, %(p)s, %(c)s, 1 + count(*), %(f)s, %(n)s, %(outline)s, %(seal)s, %(me)s from package where request_id = %(r)s""",
                 {
-                    "r": request_id, "p": patient, "c": person.clinic_id, "f": file_id, "n": count,
+                    "r": request_id, "p": patient, "c": person.clinic_id, "f": file_id, "n": len(outline),
+                    "outline": Jsonb(outline),
                     "seal": found.fingerprint, "me": person.id,
                 },
             )  # fmt: skip

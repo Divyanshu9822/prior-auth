@@ -52,10 +52,12 @@ def describe(person: Person) -> dict[str, object]:
 def who_am_i(shared: Shared, source: Source, token: Token = None) -> dict[str, object]:
     """Also keeps the session alive while someone is reading a page."""
     person = find_person(shared, token, source)
-    answer: dict[str, object] = {"mode": shared.settings.mode, "person": None}
+    settings = shared.settings
+    answer: dict[str, object] = {"mode": settings.mode, "person": None}
     if person:
         answer["person"] = describe(person)
-    elif shared.settings.mode == "demo":
+        answer |= {"reads_ehr": settings.reads_ehr, "searches": settings.searches}
+    elif settings.mode == "demo":
         answer["demo"] = {
             "password": DEMO_PASSWORD,
             "people": [{"name": p.name, "email": p.email, "roles": p.roles} for p in PEOPLE],

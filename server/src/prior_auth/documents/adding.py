@@ -28,7 +28,9 @@ class NewFile:
     signed: bool
 
 
-def add_file(shared: Services, person: Person, request_id: UUID, new: NewFile) -> UUID:
+def add_file(
+    shared: Services, person: Person, request_id: UUID, new: NewFile, *, only_missing: bool = False
+) -> UUID:
     kind = media_type(new.content)
     if not kind:
         raise HTTPException(422, "Add a PDF, JPG, PNG or TIFF file.")
@@ -83,6 +85,17 @@ def add_file(shared: Services, person: Person, request_id: UUID, new: NewFile) -
                 conn, "read_document", f"read:{document}", clinic_id=person.clinic_id,
                 patient_id=patient, request_id=request_id, document_id=str(document),
             )  # fmt: skip
+            # It waits until the file is checked. What a person settled stays as it is.
+            missing = conn.execute(
+                "select item_id from item_result where request_id = %s and status = 'missing'",
+                [request_id],
+            ).fetchall()
+            if shared.settings.searches and (missing or not only_missing):
+                wanted = {"items": [str(row["item_id"]) for row in missing]} if only_missing else {}
+                add_job(
+                    conn, "find_proof", f"find:{document}", clinic_id=person.clinic_id,
+                    patient_id=patient, request_id=request_id, **wanted,
+                )  # fmt: skip
             note(
                 conn, shared, person, "request", "file_added",
                 request_id=request_id, patient_id=patient,

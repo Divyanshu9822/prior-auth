@@ -15,6 +15,7 @@ class Found(NamedTuple):
     page: str
     quote: str
     value: str
+    number: int | None = None
 
 
 class Record(NamedTuple):
@@ -161,15 +162,18 @@ def thea() -> Record:
         ),
     }  # fmt: skip
 
-    def both(before: str, first: str, after: str, second: str) -> list[Found]:
-        return [Found("after", after, second), Found("before", before, first)]
+    def both(
+        before: str, first: str, after: str, second: str, numbers: tuple[int, int] | None = None
+    ) -> list[Found]:
+        old, new = numbers or (None, None)
+        return [Found("after", after, second, new), Found("before", before, first, old)]
 
     return Record(
         pages,
         {
-            "migraine_days_down": both("14 migraine days", "14 days before", "6 migraine days", "6 days now"),
+            "migraine_days_down": both("14 migraine days", "14 days before", "6 migraine days", "6 days now", (14, 6)),
             "migraine_episodes_down": both(
-                "12 migraine episodes", "12 episodes before", "5 migraine episodes", "5 episodes now"
+                "12 migraine episodes", "12 episodes before", "5 migraine episodes", "5 episodes now", (12, 5)
             ),
             "daily_life_better": both("HIT-6 is 68", "HIT-6 68 before", "HIT-6 is 54", "HIT-6 54 now"),
             "numbers_recorded": both(

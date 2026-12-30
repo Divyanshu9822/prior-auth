@@ -8,6 +8,7 @@ import { useSubmit } from "../shared/useSubmit";
 import type { Place } from "./Checklist";
 import { isDone, questionFor } from "./itemWords";
 import type { Send } from "./useReview";
+import { useUndo } from "./useUndo";
 
 interface FormProps {
   item: Item;
@@ -146,9 +147,13 @@ export function WrongForm({ path, send, onFinished, onCancel }: FormProps) {
   );
 }
 
-export function NotNeededForm({ path, send, onFinished, onCancel }: FormProps) {
+export function NotNeededForm({ item, path, send, onFinished, onCancel }: FormProps) {
+  const say = useToast();
+  const undo = useUndo(send, onFinished);
   async function save(event: FormEvent) {
-    onFinished(await send(`${path}/not-needed`, { reason: read(event, "reason") }), false);
+    const answer = await send(`${path}/not-needed`, { reason: read(event, "reason") });
+    say(`Marked as not needed: ${item.title}`, undo(item, answer));
+    onFinished(answer, false);
   }
   return (
     <Box title="Not needed for this patient" button="Save" onCancel={onCancel} onSave={save}>
@@ -163,6 +168,7 @@ export function NotNeededForm({ path, send, onFinished, onCancel }: FormProps) {
 }
 
 export function ProofForm({
+  item,
   path,
   data,
   place,
@@ -171,6 +177,7 @@ export function ProofForm({
   onCancel,
 }: FormProps & { place: Place }) {
   const say = useToast();
+  const undo = useUndo(send, onFinished);
   const doc = data.documents.find((one) => one.id === place.document_id);
 
   async function save(event: FormEvent) {
@@ -181,7 +188,8 @@ export function ProofForm({
       value: read(event, "value"),
     });
     const signed = doc?.signed === "yes";
-    say(signed ? "Proof added and confirmed." : "Added, but the page must be signed first.");
+    if (signed) say("Proof added and confirmed.", undo(item, answer));
+    else say("Added, but the page must be signed first.");
     onFinished(answer, !signed);
   }
   return (

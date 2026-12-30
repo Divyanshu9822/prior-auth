@@ -20,20 +20,22 @@ BEING_WORKED_ON = ("needs_review", "waiting_for_doctor", "ready")
 
 ITEMS = """
 select r.item_id as id, c.section, c.title, c.wording, c.policy_quote, v.label as policy_label,
-  v.source_url, r.status, r.looked_in, r.settle_note, u.name as settled_by, r.settled_at,
-  coalesce(p.found, '[]') as proofs, q.asked_on, q.waited, q.wording as question
+  v.source_url, r.status, r.looked_in, r.closest, r.settle_note, u.name as settled_by, r.settled_at,
+  coalesce(p.found, '[]') as proofs, coalesce(p.newest > q.copied_at, false) as answered, q.asked_on, q.waited, q.wording as question
 from item_result r
 join checklist_item c on c.id = r.item_id
 join policy_version v on v.id = c.policy_version_id
 left join app_user u on u.id = r.settled_by
 left join lateral (
   select jsonb_agg(jsonb_build_object('id', p.id, 'document_id', p.document_id, 'page', p.page_number,
-    'quote', p.quote, 'value', p.value ->> 'text') order by d.written_on desc, p.id) as found
+    'quote', p.quote, 'value', p.value ->> 'text',
+    'number', p.value -> 'number', 'when', p.value ->> 'when') order by d.written_on desc, p.id) as found,
+    max(d.added_at) filter (where p.state = 'suggested') as newest
   from proof p left join document d on d.id = p.document_id
   where p.request_id = r.request_id and p.item_id = r.item_id and p.state <> 'rejected'
 ) p on true
 left join lateral (
-  select (n.copied_at at time zone k.time_zone)::date as asked_on, n.wording,
+  select (n.copied_at at time zone k.time_zone)::date as asked_on, n.wording, n.copied_at,
     working_days((n.copied_at at time zone k.time_zone)::date, %(today)s, r.clinic_id) as waited
   from doctor_question_item i
   join doctor_question n on n.id = i.question_id
@@ -53,6 +55,20 @@ order by d.written_on desc nulls last, d.added_at desc
 """
 
 
+# Files being checked, the record being read, or the search still running.
+WORKING = """
+select exists (select from document d join request r on r.patient_id = d.patient_id
+    where r.id = %(id)s and d.usable = 'checking')
+  or exists (select from job where request_id = %(id)s and kind in ('fetch_record', 'find_proof')
+    and state in ('waiting', 'running')) as working
+"""
+
+
+def still_working(conn: Conn, request_id: UUID) -> bool:
+    row = conn.execute(WORKING, {"id": request_id}).fetchone()
+    return bool(row and row["working"])
+
+
 def load(conn: Conn, person: Person, request_id: UUID) -> dict[str, Any]:
     values = blank(person.today, 1) | {"id": request_id}
     request = conn.execute(OPENED + ONE, values).fetchone()
@@ -61,6 +77,7 @@ def load(conn: Conn, person: Person, request_id: UUID) -> dict[str, Any]:
     patient = patient_of(conn, request_id)
     return {
         "request": {k: v for k, v in request.items() if k != "due"},
+        "working": still_working(conn, request_id),
         "can_edit": "specialist" in person.roles and request["status"] in BEING_WORKED_ON,
         "items": conn.execute(ITEMS, values).fetchall(),
         "documents": conn.execute(DOCUMENTS, [patient]).fetchall(),
@@ -124,11 +141,15 @@ class Review:
         self, item: UUID, status: str, *, settled: bool, reason: str | None = None
     ) -> None:
         self.conn.execute(
-            """update item_result set status = %s, settle_note = %s, settled_by = %s,
-                 settled_at = case when %s then now() end
-               where request_id = %s and item_id = %s""",
-            [status, reason, self.person.id if settled else None, settled, self.request, item],
-        )
+            """update item_result set before_settling = case when %(settled)s and settled_by is null then status end,
+                 status = %(status)s, settle_note = %(reason)s, settled_by = %(who)s,
+                 settled_at = case when %(settled)s then now() end
+               where request_id = %(request)s and item_id = %(item)s""",
+            {
+                "settled": settled, "status": status, "reason": reason, "request": self.request,
+                "who": self.person.id if settled else None, "item": item,
+            },
+        )  # fmt: skip
 
     def confirm(self, item: UUID, only: UUID | None) -> None:
         proofs = self.proofs(item)
@@ -157,6 +178,14 @@ class Review:
             raise HTTPException(409, "This item is already open.")
         self.set_item(item, "found" if self.proofs(item) else "missing", settled=False)
         self.note("item_reopened", item)
+
+    def undo(self, item: UUID) -> None:
+        row = self.conn.execute(
+            "select take_back_answer(%s, %s) as done", [self.request, item]
+        ).fetchone()
+        if not row or not row["done"]:
+            raise HTTPException(409, "This step can no longer be undone. Reopen the item instead.")
+        self.note("answer_undone", item)
 
     def not_needed(self, item: UUID, reason: str) -> None:
         self.item(item)

@@ -8,8 +8,9 @@ from uuid import UUID
 from psycopg.types.json import Jsonb
 
 from prior_auth.db import Conn
+from prior_auth.proof.closest import closest, place
 from prior_auth.proof.facts import Fact, Item, Page
-from prior_auth.proof.judging import Verdict, judge, shown_value
+from prior_auth.proof.judging import Verdict, judge, saved_value
 from prior_auth.proof.rules import check_in
 
 SEARCHABLE = ["searching", "needs_review", "waiting_for_doctor"]
@@ -76,7 +77,9 @@ class Saver:
         self.conn, self.request, self.patient = conn, request, patient
         self.clinic, self.run = clinic, run
 
-    def save(self, item: Item, facts: list[Fact], looked: list[str], *, gaps: bool) -> None:
+    def save(
+        self, item: Item, facts: list[Fact], pages: list[Page], looked: list[str], *, gaps: bool
+    ) -> None:
         self.conn.execute(
             "delete from proof where request_id = %s and item_id = %s and state = 'suggested'",
             [self.request, item.id],
@@ -96,9 +99,11 @@ class Saver:
         elif status == "missing" and gaps:
             status = "could_not_check"
         self._suggest(item, verdict)
+        near = place(closest(item, pages)) if not verdict.proof else None
         self.conn.execute(
-            "update item_result set status = %s, looked_in = %s where request_id = %s and item_id = %s",
-            [status, Jsonb(looked), self.request, item.id],
+            """update item_result set status = %s, looked_in = %s, closest = %s
+               where request_id = %s and item_id = %s""",
+            [status, Jsonb(looked), Jsonb(near) if near else None, self.request, item.id],
         )
 
     def _suggest(self, item: Item, verdict: Verdict) -> None:
@@ -110,7 +115,7 @@ class Saver:
                 [
                     self.request, item.id, self.patient, self.clinic, fact.page.document,
                     fact.page.number, fact.quote,
-                    Jsonb({"text": shown_value(item.check, fact)}), self.run,
+                    Jsonb(saved_value(item.check, fact)), self.run,
                 ],
             )  # fmt: skip
 

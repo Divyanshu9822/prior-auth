@@ -47,4 +47,5 @@ def add_sample(
     ]  # fmt: skip
     content = one_page([] if sample.kind == "scan" else lines)
     new = NewFile(content, "Faxed clinic note", day, "R. Imaginary, MD", signed=True)
-    return {"id": add_file(shared, person, request_id, new)}
+    # The made-up search knows only the samples, so it leaves the findings that are already there.
+    return {"id": add_file(shared, person, request_id, new, only_missing=True)}

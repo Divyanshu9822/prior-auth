@@ -395,6 +395,16 @@ code {
   color: #fff;
   visibility: hidden;
 }
+.toast button {
+  margin-left: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
 .toast.on {
   visibility: visible;
 }

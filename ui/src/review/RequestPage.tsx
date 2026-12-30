@@ -14,6 +14,7 @@ import { badgeOf, sendBy } from "../worklist/nextStep";
 import { Checklist } from "./Checklist";
 import { DecisionTab } from "./DecisionTab";
 import { PackageTab } from "./PackageTab";
+import { Starting } from "./Starting";
 import { useReview } from "./useReview";
 
 export type Tab = "checklist" | "package" | "decision" | "history";
@@ -46,7 +47,12 @@ function OneRequest({ id }: { id: string }) {
     <div className="request">
       <PatientBar request={data.request} />
       <Tabs request={data.request} tab={tab} onTab={setTab} />
-      {tab === "checklist" && <Checklist key={id} data={data} send={send} />}
+      {tab === "checklist" &&
+        (data.request.status === "new" || data.request.status === "searching" ? (
+          <Starting data={data} send={send} />
+        ) : (
+          <Checklist key={id} data={data} send={send} />
+        ))}
       {tab === "package" && <PackageTab data={data} send={send} onTab={setTab} />}
       {tab === "decision" && <DecisionTab key={id} data={data} send={send} onTab={setTab} />}
       {tab === "history" && <History id={id} />}

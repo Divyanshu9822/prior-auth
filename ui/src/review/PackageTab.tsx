@@ -1,4 +1,4 @@
-import { CircleCheck, Download } from "lucide-react";
+import { CircleCheck, Download, FileText } from "lucide-react";
 import type { FormEvent } from "react";
 
 import { showDay, showTime } from "../shared/dates";
@@ -75,10 +75,29 @@ export function PackageTab({ data, send, onTab }: Props) {
   const stale = ready && !built.current;
   return (
     <div className="package">
+      <nav className="thumbs" aria-label="Pages in the package">
+        <ol>
+          {built.outline.map((title, n) => (
+            <li key={n}>
+              <button
+                onClick={() => document.getElementById(`package-page-${n + 1}`)?.scrollIntoView()}
+              >
+                <FileText className="icon" aria-hidden />
+                <span>
+                  <span className="soft small">Page {n + 1}</span>
+                  <br />
+                  {title}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
       <div className="pdf" tabIndex={0} role="group" aria-label="Package pages">
         {Array.from({ length: built.pages }, (_, n) => (
           <img
             key={`${built.id}:${n}`}
+            id={`package-page-${n + 1}`}
             src={`${file}/pages/${n + 1}`}
             alt={`Package page ${n + 1} of ${built.pages}`}
             loading="lazy"

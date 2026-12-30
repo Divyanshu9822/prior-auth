@@ -3,6 +3,9 @@ name: prior-auth-demo
 
 x-demo: &demo
   PRIOR_AUTH_MODE: demo
+  # Even when the real app on this computer has them.
+  PRIOR_AUTH_EHR_URL: ""
+  PRIOR_AUTH_AI_URL: ""
 
 services:
   keys:
@@ -24,6 +27,13 @@ services:
   reader:
     extends: { file: compose.yaml, service: reader }
     environment: *demo
+  # Plays the EHR and the search from made-up answers. It has no way out to the internet.
+  worker:
+    extends: { file: compose.yaml, service: worker }
+    environment: *demo
+    volumes: !override [app-keys:/keys/app:ro, worker-keys:/keys/worker:ro, files:/data/files]
+    networks: !override [jobs]
+    extra_hosts: !reset []
   web:
     extends: { file: compose.yaml, service: web }
   mail:

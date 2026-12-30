@@ -126,6 +126,16 @@ def reopen(
     return change(shared, person, request_id, sent, act)
 
 
+@router.post(ITEM + "/undo")
+def undo(
+    request_id: UUID, item_id: UUID, sent: Seen, shared: Shared, person: Specialist
+) -> dict[str, Any]:
+    def act(review: Review) -> None:
+        review.undo(item_id)
+
+    return change(shared, person, request_id, sent, act)
+
+
 @router.post(ITEM + "/not-needed")
 def not_needed(
     request_id: UUID, item_id: UUID, sent: NotNeeded, shared: Shared, person: Specialist

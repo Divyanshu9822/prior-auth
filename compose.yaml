@@ -58,6 +58,11 @@ services:
 
   api:
     <<: *server
+    environment:
+      <<: *settings
+      # Only to know which steps to offer. The worker is the one that connects.
+      PRIOR_AUTH_EHR_URL: ${EHR_URL:-}
+      PRIOR_AUTH_AI_URL: ${AI_URL:-}
     volumes: [app-keys:/keys/app:ro, api-keys:/keys/api:ro, files:/data/files, "./library:/library:ro"]
     networks: [inside, data]
     restart: unless-stopped
@@ -104,7 +109,15 @@ services:
       PRIOR_AUTH_EHR_URL: ${EHR_URL:-}
       PRIOR_AUTH_AI_URL: ${AI_URL:-}
       PRIOR_AUTH_AI_MODEL: ${AI_MODEL:-gemma-4-12b}
-    volumes: [app-keys:/keys/app:ro, worker-keys:/keys/worker:ro, files:/data/files]
+      PRIOR_AUTH_AI_CONTEXT: ${AI_CONTEXT:-8192}
+      PRIOR_AUTH_EHR_KIND: ${EHR_KIND:-oracle}
+      PRIOR_AUTH_EHR_TOKEN_URL: ${EHR_TOKEN_URL:-}
+      PRIOR_AUTH_EHR_CLIENT_ID: ${EHR_CLIENT_ID:-}
+      PRIOR_AUTH_EHR_KEY_ID: ${EHR_KEY_ID:-}
+      PRIOR_AUTH_EHR_GROUP: ${EHR_GROUP:-}
+      PRIOR_AUTH_EHR_PATIENTS: ${EHR_PATIENTS:-}
+    # EHR_KEYS is a folder with private_key.pem, for an EHR that asks for a sign-in.
+    volumes: [app-keys:/keys/app:ro, worker-keys:/keys/worker:ro, files:/data/files, "${EHR_KEYS:-ehr-keys}:/keys/ehr:ro"]
     networks: [jobs, internet]
     extra_hosts: ["host.docker.internal:host-gateway"]
     restart: unless-stopped
@@ -172,6 +185,7 @@ volumes:
   api-keys:
   reader-keys:
   worker-keys:
+  ehr-keys:
   retention-keys:
   mail-keys:
   db:

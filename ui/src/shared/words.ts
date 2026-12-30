@@ -33,7 +33,10 @@ export const CLOSED: Record<string, string> = {
 const roleName = (role: string | undefined) => ROLES[role as Role] ?? "a";
 const to = (name: string | null) => (name ? `: ${name}` : "");
 
-type Words = (detail: string | undefined, target: string | null) => string;
+type Words = (detail: string | undefined, target: string | null, more?: string) => string;
+
+const amount = (count: string | undefined, what: string) =>
+  count === undefined ? "" : `, ${count} ${what}${count === "1" ? "" : "s"}`;
 
 const ACTIONS: Record<string, Words> = {
   sign_in: () => "Signed in",
@@ -62,7 +65,29 @@ const ACTIONS: Record<string, Words> = {
   activity_exported: () => "Exported the activity log",
   work_list_viewed: () => "Viewed the work list",
   patients_searched: () => "Searched for a patient",
-  record_read: () => "Read the record from the EHR",
+  record_read: (how, _, count) =>
+    `${how === "part" ? "Read part of the record from the EHR" : "Read the record from the EHR"}${amount(count, "new note")}`,
+  order_check_due: () => "Planned a check for new orders",
+  find_orders_started: () => "Began looking for new orders in the EHR",
+  find_orders_failed: () => "Could not look for new orders, will try again",
+  find_orders_given_up: () => "Could not look for new orders",
+  orders_checked: (how, _, count) =>
+    `${how === "all" ? "Checked the EHR for new orders" : "Checked part of the EHR for new orders"}${amount(count, "new request")}`,
+  request_found: () => "Started a request for an order in the EHR",
+  approval_needed: () => "Confirmed that approval is needed",
+  new_notes_asked: () => "Asked to check for new notes",
+  fetch_record_started: () => "Began reading the record from the EHR",
+  fetch_record_failed: () => "Could not read the record from the EHR, will try again",
+  fetch_record_given_up: () => "Could not read the record from the EHR",
+  notes_set_aside: (count) =>
+    `Set aside ${count === "1" ? "a note" : `${count} notes`} that the EHR corrected or withdrew`,
+  find_proof_started: () => "Began searching the record for proof",
+  find_proof_failed: () => "Could not search the record, will try again",
+  find_proof_given_up: () => "Could not search the record. Staff look for the proof.",
+  proof_searched: () => "Searched the record and filled the checklist",
+  proof_left_to_staff: () => "No search is set up here. Staff look for the proof.",
+  proof_no_longer_needed: () => "Stopped a search, because the request had moved on",
+  answer_undone: (_, item) => `Took back the last answer${to(item)}`,
   checklist_filled: () => "Searched the record and filled the checklist",
   question_copied: (_, item) => `Copied a question for the doctor${to(item)}`,
   request_opened: () => "Opened the request",
@@ -146,12 +171,12 @@ const FAILED: Record<string, string> = {
 };
 
 export function describe(entry: Entry): string {
-  const [name = "", detail] = entry.action.split(":");
+  const [name = "", detail, more] = entry.action.split(":");
   if (entry.result !== "ok" && FAILED[name]) {
     const paused = entry.result === "refused" && entry.area === "account" ? ", account paused" : "";
     return `${FAILED[name]}${paused}${to(entry.target)}`;
   }
-  return ACTIONS[name]?.(detail, entry.target) ?? name.replaceAll("_", " ");
+  return ACTIONS[name]?.(detail, entry.target, more) ?? name.replaceAll("_", " ");
 }
 
 export function actorOf(entry: Entry): string {

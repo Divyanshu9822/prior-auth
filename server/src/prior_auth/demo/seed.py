@@ -20,10 +20,14 @@ from prior_auth.demo.patients import PATIENTS, DemoPatient
 from prior_auth.demo.pdf import one_page
 from prior_auth.demo.people import CLINIC, DEMO_PASSWORD, PEOPLE
 from prior_auth.demo.policy_change import add_policy_change
-from prior_auth.demo.records import RECORDS, Page, Record
+from prior_auth.demo.records import RECORDS, Found, Page, Record
 from prior_auth.documents.files import DiskFiles, FileStore
 from prior_auth.packages.contents import PAGES, contents
 from prior_auth.packages.pdf import build
+from prior_auth.proof.closest import closest, place
+from prior_auth.proof.facts import Item
+from prior_auth.proof.facts import Page as page_facts
+from prior_auth.proof.rules import check_in
 
 LOOKED_IN = ["Visit notes", "Diagnoses and medicines", "Test results and scores", "Scanned files"]
 TREATMENT, REGION = "botox_chronic_migraine", "J15"
@@ -64,7 +68,7 @@ class DemoClinic:
             approved_by=self.staff["Elena Demo"],
         )
         self.items = self.conn.execute(
-            "select id, item_key, applies_to from checklist_item where version_id = %s",
+            "select id, item_key, applies_to, title, wording, rule from checklist_item where version_id = %s",
             [self.version],
         ).fetchall()
         for patient in PATIENTS:
@@ -175,8 +179,17 @@ class DemoClinic:
         at = self._at(-7, 10) if not p.sent else self._at(p.sent.day, 9)
         self.conn.execute(
             """insert into item_result (request_id, patient_id, clinic_id, checklist_version_id,
-                 item_id, status, looked_in) values (%s, %s, %s, %s, %s, %s, %s)""",
-            [request, patient, self.clinic, self.version, item["id"], status, Jsonb(LOOKED_IN)],
+                 item_id, status, looked_in, closest) values (%s, %s, %s, %s, %s, %s, %s, %s)""",
+            [
+                request,
+                patient,
+                self.clinic,
+                self.version,
+                item["id"],
+                status,
+                Jsonb(LOOKED_IN),
+                self._closest(item, record, pages) if status == "missing" else None,
+            ],
         )
         for found in [] if status == "missing" else record.found.get(item["item_key"], []):
             self.conn.execute(
@@ -185,7 +198,7 @@ class DemoClinic:
                    values (%s, %s, %s, %s, %s, 1, %s, %s, 'code', %s, %s, %s)""",
                 [
                     request, item["id"], patient, self.clinic, pages[found.page], found.quote,
-                    Jsonb({"text": found.value}), "accepted" if settled else "suggested",
+                    Jsonb(self._value(found)), "accepted" if settled else "suggested",
                     owner if settled else None, at if settled else None,
                 ],
             )  # fmt: skip
@@ -195,6 +208,21 @@ class DemoClinic:
                    where request_id = %s and item_id = %s""",
                 [owner, at, request, item["id"]],
             )
+
+    def _closest(self, item: DictRow, record: Record, pages: dict[str, UUID]) -> Jsonb | None:
+        wanted = Item(
+            item["id"], item["item_key"], item["title"], item["wording"], check_in(item["rule"])
+        )
+        shown = [
+            page_facts(pages[key], 1, page.text, written_on=self._day(page.day))
+            for key, page in record.pages.items() if page.usable == "yes"
+        ]  # fmt: skip
+        near = place(closest(wanted, shown))
+        return Jsonb(near) if near else None
+
+    def _value(self, found: Found) -> dict[str, Any]:
+        value: dict[str, Any] = {"text": found.value}
+        return value | {"number": found.number, "when": found.page} if found.number else value
 
     def _ask(self, p: DemoPatient, patient: UUID, request: UUID, owner: UUID) -> None:
         assert p.question is not None  # noqa: S101
@@ -224,18 +252,19 @@ class DemoClinic:
         found = contents(self.conn, request)
         assert found  # noqa: S101
         pages = self.conn.execute(PAGES, [request]).fetchall()
-        content, count = build(found, pages, {}, made_up=True)
+        content, outline = build(found, pages, {}, made_up=True)
         file_id = self._save_file(patient, "package", content)
         self.conn.execute(
             """insert into package (id, request_id, patient_id, clinic_id, number, file_id, pages,
-                 fingerprint, built_by, built_at) values (%s, %s, %s, %s, 1, %s, %s, %s, %s, %s)""",
+                 outline, fingerprint, built_by, built_at) values (%s, %s, %s, %s, 1, %s, %s, %s, %s, %s, %s)""",
             [
                 package,
                 request,
                 patient,
                 self.clinic,
                 file_id,
-                count,
+                len(outline),
+                Jsonb(outline),
                 found.fingerprint,
                 owner,
                 sent_at,

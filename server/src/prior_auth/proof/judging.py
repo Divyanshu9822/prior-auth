@@ -184,6 +184,13 @@ def _weeks(details: dict[str, Any]) -> float | None:
     return float(number) * DAYS[unit] / DAYS["weeks"] if number and unit in DAYS else None
 
 
+def saved_value(check: Check | None, fact: Fact) -> dict[str, Any]:
+    value: dict[str, Any] = {"text": shown_value(check, fact)}
+    if isinstance(check, DropCheck):
+        value |= {name: fact.details.get(name) for name in ("number", "when")}
+    return value
+
+
 def shown_value(check: Check | None, fact: Fact) -> str:
     """The short answer on screen. Built from checked parts, never from the AI's own words."""
     details = fact.details

@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import type { Item, OpenRequest } from "../shared/types";
 import { Finding } from "./Finding";
 import { ItemList } from "./ItemList";
-import { isDone } from "./itemWords";
+import { isDone, isWaiting } from "./itemWords";
 import { PageViewer } from "./PageViewer";
 import type { Send } from "./useReview";
 
@@ -18,7 +18,7 @@ export interface Place {
 }
 
 const firstOpen = (items: Item[]) =>
-  items.find((item) => !isDone(item) && !item.question) ?? items.find((item) => !isDone(item));
+  items.find((item) => !isDone(item) && !isWaiting(item)) ?? items.find((item) => !isDone(item));
 
 export function Checklist({ data, send }: { data: OpenRequest; send: Send }) {
   const { items, documents } = data;
@@ -38,12 +38,15 @@ export function Checklist({ data, send }: { data: OpenRequest; send: Send }) {
       </div>
     );
   const proof = item.proofs.find((one) => one.id === proofId) ?? item.proofs[0];
+  const near = documents.some((doc) => doc.id === item.closest?.document_id && doc.usable === "yes")
+    ? item.closest
+    : null;
   const anywhere = documents.find((doc) => doc.usable === "yes");
   const open =
     opened ??
     (proof?.document_id
       ? { document_id: proof.document_id, page: proof.page ?? 1 }
-      : anywhere && { document_id: anywhere.id, page: 1 });
+      : (near ?? (anywhere && { document_id: anywhere.id, page: 1 })));
   const onProofPage = open?.document_id === proof?.document_id && open?.page === proof?.page;
 
   function show(next: Item) {
@@ -93,6 +96,9 @@ export function Checklist({ data, send }: { data: OpenRequest; send: Send }) {
         open={open ?? null}
         quote={onProofPage ? (proof?.quote ?? "") : ""}
         chosen={chosen}
+        isClosest={
+          !isDone(item) && near?.document_id === open?.document_id && near?.page === open?.page
+        }
         canUse={data.can_edit && !isDone(item)}
         onOpen={(document_id, page) => {
           setOpened({ document_id, page });

@@ -73,7 +73,7 @@ def contents(conn: Conn, request_id: UUID) -> Contents | None:
 def package_of(conn: Conn, request_id: UUID) -> dict[str, Any] | None:
     """The newest package, and whether it still says what the checklist says."""
     found = conn.execute(
-        """select p.id, p.number, p.pages, p.built_at, u.name as built_by, p.fingerprint
+        """select p.id, p.number, p.pages, p.outline, p.built_at, u.name as built_by, p.fingerprint
            from package p join app_user u on u.id = p.built_by
            where p.request_id = %s order by p.number desc limit 1""",
         [request_id],

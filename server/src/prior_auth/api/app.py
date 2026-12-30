@@ -26,7 +26,7 @@ from prior_auth.policies import routes as policies
 from prior_auth.requests import outcome_routes as outcome
 from prior_auth.requests import review_routes as review
 from prior_auth.requests import routes as requests
-from prior_auth.requests import starting
+from prior_auth.requests import searching, starting
 
 log = logging.getLogger(__name__)
 
@@ -94,6 +94,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         clinics,
         requests,
         starting,
+        searching,
         review,
         documents,
         packages,
