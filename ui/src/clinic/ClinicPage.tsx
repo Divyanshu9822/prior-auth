@@ -62,7 +62,7 @@ function SettingsForm({ now }: { now: Clinic }) {
       >
         <Field
           name="remind-after"
-          label="Remind staff about a doctor's answer after"
+          label="Remind the authorization team about a doctor's answer after"
           help="In working days. Weekends and the clinic's closed days do not count."
           type="number"
           min={1}

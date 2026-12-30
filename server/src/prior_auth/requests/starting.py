@@ -72,7 +72,7 @@ def start(new: NewRequest, shared: Shared, person: Specialist) -> dict[str, UUID
         conn.execute(
             """insert into request (id, clinic_id, patient_id, treatment, region, round, planned_on,
                  approval_needed, approval_reason, status, checklist_version_id, assigned_to)
-               values (%s, %s, %s, %s, %s, %s, %s, 'yes', 'Started by staff', %s, %s, %s)""",
+               values (%s, %s, %s, %s, %s, %s, %s, 'yes', 'Started by the authorization team', %s, %s, %s)""",
             [
                 request, person.clinic_id, patient, version["treatment"], version["region"],
                 new.round, new.planned_on, "searching" if searching else "needs_review", version["id"], person.id,

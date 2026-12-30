@@ -41,7 +41,7 @@ export function OrderCodes({ checklist, codes, canChange, onChanged }: Props) {
         </p>
       </div>
       {codes.length === 0 ? (
-        <p>No codes yet, so staff start each request by hand.</p>
+        <p>No codes yet, so the authorization team starts each request by hand.</p>
       ) : (
         <ul className="codes">
           {codes.map((one) => (

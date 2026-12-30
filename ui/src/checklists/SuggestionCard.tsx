@@ -33,7 +33,9 @@ export function SuggestionCard({ suggestion: one, canWrite, onChanged }: Props) 
           <p>{one.current_wording ?? "Not on the checklist"}</p>
         </div>
         <div>
-          <h4>{one.made_by === "ai" ? "Suggested by the AI" : "Written by staff"}</h4>
+          <h4>
+            {one.made_by === "ai" ? "Suggested by the AI" : "Written by the authorization team"}
+          </h4>
           <p>{one.suggested_wording ?? "Stop checking this. The policy no longer asks for it."}</p>
           {one.state === "changed" && (
             <>

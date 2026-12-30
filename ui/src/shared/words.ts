@@ -85,9 +85,11 @@ const ACTIONS: Record<string, Words> = {
   proof_withdrawn: () => "Opened items again because the EHR withdrew the note behind them",
   find_proof_started: () => "Began searching the record for proof",
   find_proof_failed: () => "Could not search the record, will try again",
-  find_proof_given_up: () => "Could not search the record. Staff look for the proof.",
+  find_proof_given_up: () =>
+    "Could not search the record. The authorization team looks for the proof.",
   proof_searched: () => "Searched the record and filled the checklist",
-  proof_left_to_staff: () => "No search is set up here. Staff look for the proof.",
+  proof_left_to_staff: () =>
+    "No search is set up here. The authorization team looks for the proof.",
   proof_no_longer_needed: () => "Stopped a search, because the request had moved on",
   answer_undone: (_, item) => `Undid the last change${to(item)}`,
   checklist_filled: () => "Searched the record and filled the checklist",
@@ -134,7 +136,8 @@ const ACTIONS: Record<string, Words> = {
   policy_checked: (outcome) => POLICY_CHECKED[outcome ?? ""] ?? "Checked a policy page",
   suggest_changes_started: () => "Began comparing a policy change with a checklist",
   suggest_changes_failed: () => "Could not suggest checklist changes, will try again",
-  suggest_changes_given_up: () => "Could not suggest checklist changes. Staff write them.",
+  suggest_changes_given_up: () =>
+    "Could not suggest checklist changes. The authorization team writes them.",
   changes_suggested: () => "Suggested checklist changes for a person to check",
   nothing_suggested: () => "Found no checklist change to suggest",
   suggestion_decided: (state, name) =>

@@ -98,7 +98,7 @@ def approval_needed(
         patient = patient_of(conn, request_id)
         row = conn.execute(
             """update request set version = version + 1, status = 'searching', round = %s,
-                 approval_needed = 'yes', approval_reason = 'Confirmed by staff',
+                 approval_needed = 'yes', approval_reason = 'Confirmed by the authorization team',
                  assigned_to = coalesce(assigned_to, %s)
                where id = %s and version = %s and status = 'new' and checklist_version_id is not null
                returning checklist_version_id as version""",
