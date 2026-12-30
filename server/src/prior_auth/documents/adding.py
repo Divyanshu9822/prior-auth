@@ -45,7 +45,7 @@ def add_file(
         if not request:
             raise HTTPException(404, "This request does not exist.")
         if request["status"] not in BEING_WORKED_ON:
-            raise HTTPException(409, "This request was sent and can no longer change.")
+            raise HTTPException(409, "This request cannot be changed right now. Refresh to see it.")
         patient: UUID = request["patient_id"]
         waiting = conn.execute(
             """select count(*) as clinic, count(*) filter (where added_by = %s) as mine
