@@ -18,7 +18,7 @@ from (
   left join doctor_question_item q
     on q.request_id = r.request_id and q.item_id = r.item_id and q.outcome = 'waiting'
   left join doctor_question n on n.id = q.question_id
-  where r.request_id = %(id)s and r.settled_by is null and r.status <> 'not_needed'
+  where r.request_id = %(id)s and r.settled_by is null
 ) open where id = %(id)s
 """
 

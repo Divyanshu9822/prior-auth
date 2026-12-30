@@ -18,7 +18,7 @@ SEARCHABLE = ["searching", "needs_review", "waiting_for_doctor"]
 OPEN_ITEMS = """
 select r.item_id as id, c.item_key, c.title, c.wording, c.rule
 from item_result r join checklist_item c on c.id = r.item_id
-where r.request_id = %s and r.settled_by is null and r.status <> 'not_needed'
+where r.request_id = %s and r.settled_by is null
   and (%s::uuid[] is null or r.item_id = any (%s))
 order by c.position
 """

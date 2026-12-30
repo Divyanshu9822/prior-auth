@@ -6,11 +6,13 @@ from typing import Any
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
+import psycopg
+
 from prior_auth.audit.chain import Entry, record
 from prior_auth.db import Conn
 from prior_auth.ehr.adapters import ORDERS, Adapter, open_ehr
 from prior_auth.ehr.coverage import clearly_covers
-from prior_auth.ehr.fhir import Fhir, Found, Row, row_of, rows_of
+from prior_auth.ehr.fhir import Fhir, Found, Row, has_id, row_of, rows_of
 from prior_auth.ehr.people import is_same_person
 from prior_auth.ehr.words import codes, day, names, record_number
 from prior_auth.web import NoAnswer
@@ -145,7 +147,7 @@ class Search:
             row.get("status") in OPEN
             and row.get("intent") not in NOT_ORDERS
             and not row.get("doNotPerform")
-            and bool(row.get("id"))
+            and has_id(row)
             and (ordered is None or ordered >= self.since)
         )
 
@@ -303,7 +305,12 @@ def find_orders(desk: Desk, job: Job) -> None:
     with desk.queue.saving(job) as conn:
         work = Starting(conn, job, search.today)
         for order in orders:
-            work.add(order)
+            # One order the database refuses must not hide the others.
+            try:
+                with conn.transaction():
+                    work.add(order)
+            except psycopg.Error:
+                work.skipped += 1
         for started in work.started:
             desk.queue.note(conn, started, "request_found")
         complete = search.complete and not work.skipped

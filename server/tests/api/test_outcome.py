@@ -225,3 +225,25 @@ def test_an_unknown_item_leaves_no_entry(signed_in: SignIn) -> None:
     desk = Desk(signed_in("priya"), "John Doe")
     path = f"/items/{desk.data['request']['id']}/reject"
     assert desk.send(path, why="other_topic").status_code == 404
+
+
+def test_a_reopened_item_that_was_not_needed_is_open_again(signed_in: SignIn) -> None:
+    desk = Desk(signed_in("priya"), GEORGE)
+    desk.act(MIGRAINE, "reopen")
+    assert desk.act(MIGRAINE, "not-needed", reason="Does not apply").status_code == 200
+    now = str(today(desk))
+    assert desk.send("/package").status_code == 200
+    assert desk.send("/submission", method="fax", sent_on=now).status_code == 200
+    refusal = {
+        "outcome": "not_approved",
+        "tracking_number": "T1",
+        "decided_on": now,
+        "reasons": "x",
+    }
+    assert desk.send("/decision", **refusal).status_code == 200
+    items = [desk.item(MIGRAINE)["id"], desk.item(HEADACHE)["id"]]
+    desk.path = f"/api/requests/{desk.send('/next-try', items=items).json()['id']}"
+    desk.data = desk.client.get(desk.path).json()
+    assert (desk.item(MIGRAINE)["status"], desk.item(MIGRAINE)["settled_by"]) == ("missing", None)
+    assert desk.act(HEADACHE, "confirm").status_code == 200
+    assert desk.data["request"]["status"] == "needs_review"

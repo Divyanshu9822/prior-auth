@@ -1,5 +1,6 @@
 """Reads FHIR R4. It only ever asks, never writes, and never leaves the EHR's own address."""
 
+import re
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -41,6 +42,10 @@ def row_of(value: Any) -> Row:
 
 def rows_of(value: Any) -> list[Row]:
     return [row for row in list_of(value) if isinstance(row, dict)]
+
+
+def has_id(row: Row) -> bool:
+    return bool(re.fullmatch(r"[A-Za-z0-9.-]{1,64}", str(row.get("id") or "")))
 
 
 def is_about(row: Row, patient: str) -> bool:
@@ -104,7 +109,7 @@ class Fhir:
 
     def read(self, kind: str, record: str) -> Row:
         row = self._get(f"{kind}/{quote(record, safe='')}")
-        if row.get("resourceType") != kind:
+        if row.get("resourceType") != kind or row.get("id") != record:
             raise NoAnswer("not the record we asked for", 0)
         return row
 

@@ -28,8 +28,8 @@ from item_result r
 join checklist_item i on i.id = r.item_id
 left join lateral (
   select jsonb_agg(jsonb_build_object('document', p.document_id, 'page', p.page_number,
-    'value', p.value ->> 'text') order by p.id) as found
-  from proof p
+    'value', p.value ->> 'text', 'usable', d.usable, 'signed', d.signed) order by p.id) as found
+  from proof p left join document d on d.id = p.document_id
   where p.request_id = r.request_id and p.item_id = r.item_id and p.state = 'accepted'
 ) p on true
 where r.request_id = %s

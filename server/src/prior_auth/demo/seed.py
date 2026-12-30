@@ -29,6 +29,7 @@ from prior_auth.proof.facts import Item
 from prior_auth.proof.facts import Page as page_facts
 from prior_auth.proof.rules import check_in
 
+NOT_USED = "No CGRP medicine is used."
 LOOKED_IN = ["Visit notes", "Diagnoses and medicines", "Test results and scores", "Scanned files"]
 TREATMENT, REGION = "botox_chronic_migraine", "J15"
 
@@ -175,7 +176,8 @@ class DemoClinic:
         record: Record, pages: dict[str, UUID],
     ) -> None:  # fmt: skip
         status = p.items.get(item["item_key"], p.all_items)
-        settled = p.confirmed and status == "found"
+        waived = status == "not_needed"
+        settled = waived or (p.confirmed and status == "found")
         at = self._at(-7, 10) if not p.sent else self._at(p.sent.day, 9)
         self.conn.execute(
             """insert into item_result (request_id, patient_id, clinic_id, checklist_version_id,
@@ -186,12 +188,14 @@ class DemoClinic:
                 self.clinic,
                 self.version,
                 item["id"],
-                status,
+                "missing" if waived else status,
                 Jsonb(LOOKED_IN),
                 self._closest(item, record, pages) if status == "missing" else None,
             ],
         )
-        for found in [] if status == "missing" else record.found.get(item["item_key"], []):
+        for found in (
+            [] if waived or status == "missing" else record.found.get(item["item_key"], [])
+        ):
             self.conn.execute(
                 """insert into proof (request_id, item_id, patient_id, clinic_id, document_id,
                      page_number, quote, value, found_by, state, decided_by, decided_at)
@@ -204,9 +208,9 @@ class DemoClinic:
             )  # fmt: skip
         if settled:
             self.conn.execute(
-                """update item_result set settled_by = %s, settled_at = %s
+                """update item_result set status = %s, settled_by = %s, settled_at = %s, settle_note = %s
                    where request_id = %s and item_id = %s""",
-                [owner, at, request, item["id"]],
+                [status, owner, at, NOT_USED if waived else None, request, item["id"]],
             )
 
     def _closest(self, item: DictRow, record: Record, pages: dict[str, UUID]) -> Jsonb | None:

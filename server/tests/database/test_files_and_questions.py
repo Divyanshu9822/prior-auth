@@ -92,8 +92,8 @@ def test_only_a_person_records_that_the_doctor_cannot_confirm(caller: Caller) ->
     assert caller.is_refused(CLOSE % ("withdrawn", "'{priya}'", "null"))
 
 
-def test_worker_closes_a_question_with_the_new_note(caller: Caller) -> None:
+def test_worker_never_closes_a_question(caller: Caller) -> None:
     caller.become("priya")
     caller.run(ASK)
     caller.become("worker")
-    assert caller.run(WORKER_CLOSE % ("answered", "'{mary_note}'"))
+    assert caller.is_refused(WORKER_CLOSE % ("answered", "'{mary_note}'"))

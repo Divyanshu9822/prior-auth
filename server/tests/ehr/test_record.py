@@ -8,6 +8,7 @@ import pytest
 from prior_auth.audit.chain import Entry
 from prior_auth.audit.chain import record as write
 from prior_auth.ehr import record
+from prior_auth.packages.contents import contents
 from prior_auth.worker.desk import Desk
 from prior_auth.worker.queue import add_job, enter
 from prior_auth.worker.run import run_once
@@ -194,3 +195,119 @@ def test_a_note_signed_later_counts_as_signed(
     row = notes(owner)["DocumentReference/nora-draft"]
     assert (row["signed"], row["usable"]) == ("yes", "checking")
     assert row["ehr_ref"].endswith("/2")
+
+
+def drain(desk: Desk) -> None:
+    while run_once(desk):
+        pass
+
+
+def add_page(owner: Any, document: UUID) -> None:
+    owner.execute("update document set usable = 'yes' where id = %s", [document])
+    owner.execute(
+        """insert into document_page (document_id, patient_id, clinic_id, number, body, cleared, reader)
+           select id, patient_id, clinic_id, 1, 't', true, 'note' from document where id = %s""",
+        [document],
+    )
+
+
+def settle_with(owner: Any, request: UUID, document: UUID) -> None:
+    """Every item confirmed by a person, all with this note."""
+    owner.execute(
+        """insert into proof (request_id, item_id, patient_id, clinic_id, document_id, page_number,
+             quote, found_by, state, decided_by, decided_at)
+           select request_id, item_id, patient_id, clinic_id, %s, 1, 't', 'code', 'accepted',
+             (select id from app_user where name = 'Priya Demo'), now()
+           from item_result where request_id = %s""",
+        [document, request],
+    )
+    owner.execute(
+        """update item_result set status = 'found', settled_at = now(),
+             settled_by = (select id from app_user where name = 'Priya Demo') where request_id = %s""",
+        [request],
+    )
+    owner.execute("update request set status = 'ready' where id = %s", [request])
+
+
+@pytest.mark.parametrize(
+    ("change", "item"),
+    [
+        ({"status": "entered-in-error"}, "could_not_check"),
+        ({"docStatus": "preliminary"}, "unclear"),
+    ],
+)
+def test_an_answer_does_not_outlive_its_note(
+    desk: Desk, requests: Any, owner: Any, ehr: FakeEhr, change: Row, item: str
+) -> None:
+    drain(desk)
+    request = requests["nora"]["id"]
+    note = notes(owner)["DocumentReference/nora-visit"]["id"]
+    add_page(owner, note)
+    settle_with(owner, request, note)
+    before = contents(owner, request)
+    visit = next(r for r in ehr.rows["DocumentReference"] if r["id"] == "nora-visit")
+    ehr.put("DocumentReference", visit | change)
+    read_again(desk, requests["nora"], "again", clinic=clinic(owner))
+    assert run_once(desk)
+    rows = owner.execute(
+        "select status, settled_by from item_result where request_id = %s", [request]
+    ).fetchall()
+    assert {(row["status"], row["settled_by"]) for row in rows} == {(item, None)}
+    now = owner.execute("select status from request where id = %s", [request]).fetchone()
+    assert now["status"] == "needs_review"
+    after = contents(owner, request)
+    assert before
+    assert after
+    assert before.fingerprint != after.fingerprint
+    noted = owner.execute("select from audit_event where action = 'proof_withdrawn'").fetchall()
+    assert len(noted) == 1
+
+
+def test_a_closed_request_does_not_stop_the_reading(
+    desk: Desk, requests: Any, owner: Any, ehr: FakeEhr
+) -> None:
+    drain(desk)
+    request = requests["nora"]["id"]
+    note = notes(owner)["DocumentReference/nora-visit"]["id"]
+    add_page(owner, note)
+    owner.execute("update item_result set status = 'found' where request_id = %s", [request])
+    owner.execute(
+        """insert into proof (request_id, item_id, patient_id, clinic_id, document_id, page_number,
+             quote, found_by)
+           select request_id, item_id, patient_id, clinic_id, %s, 1, 't', 'code'
+           from item_result where request_id = %s""",
+        [note, request],
+    )
+    owner.execute("update request set status = 'closed' where id = %s", [request])
+    visit = next(r for r in ehr.rows["DocumentReference"] if r["id"] == "nora-visit")
+    ehr.put("DocumentReference", visit | {"status": "entered-in-error"})
+    ehr.note("nora", "brand-new", "Visit", "new facts")
+    read_again(desk, requests["nora"], "again", clinic=clinic(owner))
+    assert run_once(desk)
+    assert notes(owner)["DocumentReference/nora-visit"]["usable"] == "entered_in_error"
+    assert "DocumentReference/brand-new" in notes(owner)
+
+
+def test_text_the_ehr_puts_back_is_used_again(
+    desk: Desk, requests: Any, owner: Any, ehr: FakeEhr
+) -> None:
+    drain(desk)
+    add_page(owner, notes(owner)["DocumentReference/nora-draft"]["id"])
+    first = "Patient: Nora Example  Born: 03/14/1968\nReports 14 migraine days a month."
+    for n, text in enumerate((first.replace("14 m", "3 m"), first)):
+        ehr.note("nora", "nora-draft", "Phone call", text, days=5)
+        read_again(desk, requests["nora"], f"again{n}", clinic=clinic(owner))
+        assert run_once(desk)
+    rows = owner.execute(
+        "select ehr_ref, usable from document where ehr_ref like '%nora-draft%' order by added_at"
+    ).fetchall()
+    assert [row["usable"] for row in rows] == ["yes", "entered_in_error"]
+
+
+def test_a_broken_date_does_not_stop_the_reading(
+    desk: Desk, requests: Any, owner: Any, ehr: FakeEhr
+) -> None:
+    row = next(r for r in ehr.rows["DocumentReference"] if r["id"] == "nora-fax")
+    row["date"] = "0001-01-01T00:00:00+14:00"
+    drain(desk)
+    assert len(notes(owner)) == 5

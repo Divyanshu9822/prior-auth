@@ -5,6 +5,8 @@ from typing import Any
 
 import pytest
 
+from prior_auth.ehr.fhir import Fhir
+from prior_auth.web import NoAnswer
 from prior_auth.worker.desk import Desk
 from prior_auth.worker.run import add_due_jobs, run_once
 from tests.ehr.fake_ehr import GROUP, FakeEhr
@@ -91,3 +93,24 @@ def test_nothing_is_due_without_codes_and_only_once_an_hour(desk: Desk, owner: A
     owner.execute("update checklist set order_codes = '{}'")
     add_due_jobs(desk)
     assert owner.execute(count).fetchone()["n"] == 1
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        {"occurrenceDateTime": "0001-01-01T00:00:00+14:00"},
+        {"authoredOn": "0001-01-01T00:00:00+14:00"},
+        {"id": "a\x00b"},
+    ],
+)
+def test_one_broken_order_hides_no_other(desk: Desk, owner: Any, ehr: FakeEhr, broken: Any) -> None:
+    next(r for r in ehr.rows["MedicationRequest"] if r["id"] == "ruth-botox").update(broken)
+    assert {"Nora Q Example", "Omar Q Invented"} <= {row["name"] for row in look(desk, owner)}
+
+
+def test_an_answer_about_another_patient_is_refused(ehr: FakeEhr) -> None:
+    omar = next(r for r in ehr.rows["Patient"] if r["id"] == "omar")
+    fhir = Fhir(ehr.url, waits=())
+    fhir._get = lambda _: omar  # type: ignore[method-assign]
+    with pytest.raises(NoAnswer):
+        fhir.read("Patient", "nora")

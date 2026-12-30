@@ -64,6 +64,10 @@ REFUSED = {
         "update request set status = 'approved' where id = '{mary_request}'",
         "delete from patient",
         "select from app_user",
+        "update item_result set status = 'not_needed' where request_id = '{mary_request}'",
+        "update request set status = 'ready' where id = '{mary_request}'",
+        """insert into package (request_id, patient_id, clinic_id, number, file_id, pages, fingerprint, built_by)
+           values ('{mary_request}', '{mary}', '{clinic}', 9, '{mary_package}', 1, 'x', '{priya}')""",
     ],
     "reader": ["select from patient", "select from request", "select from proof"],
 }

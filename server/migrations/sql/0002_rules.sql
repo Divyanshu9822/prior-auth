@@ -69,7 +69,7 @@ create trigger settling_needs_proof before insert or update on item_result for e
 -- These rules look at what was really saved, never only at the status, because the application can change the status.
 create function all_settled(wanted uuid) returns boolean language sql stable security definer set search_path = public, pg_temp
 return exists (select from item_result where request_id = wanted)
-  and not exists (select from item_result where request_id = wanted and settled_by is null and status <> 'not_needed');
+  and not exists (select from item_result where request_id = wanted and settled_by is null);
 revoke all on function all_settled from public;
 
 create function in_order() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$

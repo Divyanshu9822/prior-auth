@@ -81,6 +81,7 @@ const ACTIONS: Record<string, Words> = {
   fetch_record_given_up: () => "Could not read the record from the EHR",
   notes_set_aside: (count) =>
     `Set aside ${count === "1" ? "a note" : `${count} notes`} that the EHR corrected or withdrew`,
+  proof_withdrawn: () => "Opened items again because the EHR withdrew the note behind them",
   find_proof_started: () => "Began searching the record for proof",
   find_proof_failed: () => "Could not search the record, will try again",
   find_proof_given_up: () => "Could not search the record. Staff look for the proof.",

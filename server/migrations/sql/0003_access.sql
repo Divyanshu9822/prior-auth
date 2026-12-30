@@ -225,14 +225,14 @@ begin
       case when cardinality(reopen) > 0 then 'needs_review' else 'ready' end, checklist_version_id, id, my_id() from request where id = old
     returning id into made;
   insert into item_result (request_id, patient_id, clinic_id, checklist_version_id, item_id, status, looked_in)
-    select made, patient_id, clinic_id, checklist_version_id, item_id, status, looked_in
+    select made, patient_id, clinic_id, checklist_version_id, item_id, case status when 'not_needed' then 'missing' else status end, looked_in
     from item_result where request_id = old;
   insert into proof (request_id, item_id, patient_id, clinic_id, document_id, page_number, quote, fhir_ref, value, found_by, ai_run_id, state, decided_by, decided_at)
     select made, item_id, patient_id, clinic_id, document_id, page_number, quote, fhir_ref, value, found_by, ai_run_id,
       case when item_id = any (reopen) then 'suggested' else state end,
       case when item_id = any (reopen) then null else decided_by end, case when item_id = any (reopen) then null else decided_at end
     from proof where request_id = old and state = 'accepted';
-  update item_result r set settled_by = o.settled_by, settled_at = o.settled_at, settle_note = o.settle_note
+  update item_result r set status = o.status, settled_by = o.settled_by, settled_at = o.settled_at, settle_note = o.settle_note
     from item_result o where o.request_id = old and r.request_id = made and r.item_id = o.item_id and o.settled_by is not null and not o.item_id = any (reopen);
   return made;
 end $$;
@@ -266,16 +266,13 @@ grant execute on function take_back_answer to app_api;
 
 -- The worker suggests. It can never accept proof, settle an item or record a decision.
 
-grant insert on patient, stored_file, document, item_result, proof, package, ai_run to app_worker;
-grant update (outcome, document_id, closed_at) on doctor_question_item to app_worker;
+grant insert on patient, stored_file, document, item_result, proof, ai_run to app_worker;
 grant update (status, version) on request to app_worker;
 grant update (status, looked_in, closest) on item_result to app_worker;
 create policy worker_add on patient for insert to app_worker with check (clinic_id = (select job_clinic()));
 create policy worker_add on document for insert to app_worker with check (clinic_id = (select job_clinic()) and source = 'ehr' and usable <> 'yes');
-create policy worker_add on stored_file for insert to app_worker with check (clinic_id = (select job_clinic()) and kind in ('document', 'package') and state = 'saving');
+create policy worker_add on stored_file for insert to app_worker with check (clinic_id = (select job_clinic()) and kind = 'document' and state = 'saving');
 create policy worker_change on stored_file for update to app_worker using (clinic_id = (select job_clinic()) and state = 'saving') with check (state = 'ready');
-create policy worker_change on doctor_question_item for update to app_worker
-  using (clinic_id = (select job_clinic()) and outcome = 'waiting') with check (outcome = 'answered');
 -- The worker may add requests it found in the EHR, link a patient added by hand to their EHR record, take back a
 -- suggestion of its own, and set a note aside when the EHR says it was a mistake.
 grant insert on request to app_worker;
@@ -292,7 +289,6 @@ create policy worker_set_aside on document for update to app_worker
   using (clinic_id = (select job_clinic()) and source = 'ehr') with check (usable = 'entered_in_error');
 create policy worker_take_back on proof for delete to app_worker
   using (clinic_id = (select job_clinic()) and state = 'suggested' and found_by in ('ai', 'code'));
-create policy worker_add on package for insert to app_worker with check (clinic_id = (select job_clinic()));
 create policy worker_add on item_result for insert to app_worker with check (clinic_id = (select job_clinic()) and settled_by is null);
 create policy worker_add on proof for insert to app_worker with check (clinic_id = (select job_clinic()) and state = 'suggested' and found_by in ('ai', 'code'));
 create policy worker_change on request for update to app_worker using (clinic_id = (select job_clinic()))
@@ -342,16 +338,46 @@ grant execute on function files_being_checked to app_worker, app_reader;
 grant execute on function clinic_ids to app_worker, app_retention;
 
 -- A doctor often signs a note days after writing it. The file stays the same, so only its state and version change.
-create function update_ehr_note(file_sum bytea, wanted_patient uuid, version text, is_signed text) returns void
+-- When the EHR goes back to an earlier text, the document we already have is used again.
+create function update_ehr_note(file_sum bytea, wanted_patient uuid, version text, is_signed text) returns uuid
 language sql volatile security definer set search_path = public, pg_temp
 begin atomic
-  update document d set ehr_ref = version, signed = is_signed from stored_file f
+  update document d set ehr_ref = version, signed = is_signed, usable = case when d.usable <> 'entered_in_error' then d.usable else (
+    select case when count(*) = 0 then 'unreadable' when bool_or(p.cleared) then 'yes' else 'wrong_patient' end from document_page p where p.document_id = d.id) end
+  from stored_file f
   where f.id = d.file_id and f.sha256 = file_sum and d.patient_id = wanted_patient and d.clinic_id = job_clinic()
-    and d.source = 'ehr' and d.usable <> 'entered_in_error' and is_signed in ('yes', 'no', 'unknown')
-    and split_part(d.ehr_ref, '/_history/', 1) = split_part(version, '/_history/', 1);
+    and d.source = 'ehr' and d.ehr_ref <> version and is_signed in ('yes', 'no', 'unknown')
+    and split_part(d.ehr_ref, '/_history/', 1) = split_part(version, '/_history/', 1)
+  returning d.id;
 end;
-revoke all on function update_ehr_note from public;
-grant execute on function update_ehr_note to app_worker;
+
+-- Opens again what a person settled with a note the EHR has since withdrawn, or no longer shows as signed.
+-- What was already sent stays as it was.
+create function reopen_withdrawn(wanted_patient uuid) returns table (request_id uuid, item_id uuid) language plpgsql security definer set search_path = public, pg_temp as $$
+#variable_conflict use_column
+declare lost record;
+begin
+  perform from request r where r.patient_id = wanted_patient and r.clinic_id = job_clinic() for update;
+  for lost in
+    select p.id, p.request_id, p.item_id, d.usable = 'entered_in_error' as withdrawn
+    from proof p join document d on d.id = p.document_id join request r on r.id = p.request_id
+      join item_result i on i.request_id = p.request_id and i.item_id = p.item_id
+    where p.patient_id = wanted_patient and p.clinic_id = job_clinic() and p.state = 'accepted' and i.settled_by is not null
+      and d.source = 'ehr' and (d.usable = 'entered_in_error' or d.signed <> 'yes')
+      and r.status <> 'closed' and not exists (select from submission s where s.request_id = r.id)
+  loop
+    update proof p set state = case when lost.withdrawn then 'rejected' else 'suggested' end,
+      decided_by = case when lost.withdrawn then p.decided_by end, decided_at = case when lost.withdrawn then p.decided_at end where p.id = lost.id;
+    update item_result i set status = case when lost.withdrawn then 'could_not_check' else 'unclear' end,
+      settled_by = null, settled_at = null, settle_note = null, before_settling = null
+      where i.request_id = lost.request_id and i.item_id = lost.item_id;
+    update request r set status = 'needs_review', version = r.version + 1 where r.id = lost.request_id;
+    request_id := lost.request_id; item_id := lost.item_id;
+    return next;
+  end loop;
+end $$;
+revoke all on function update_ehr_note, reopen_withdrawn from public;
+grant execute on function update_ehr_note, reopen_withdrawn to app_worker;
 
 -- Queue. Jobs hold ids, never patient details.
 

@@ -352,6 +352,7 @@ create table item_result (
   settle_note text,
   primary key (request_id, item_id),
   check ((settled_by is null) = (settled_at is null)),
+  check (status <> 'not_needed' or settled_by is not null),
   foreign key (request_id, patient_id, clinic_id) references request (id, patient_id, clinic_id),
   foreign key (request_id, checklist_version_id) references request (id, checklist_version_id),
   foreign key (item_id, checklist_version_id) references checklist_item (id, version_id),

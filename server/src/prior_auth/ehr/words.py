@@ -54,7 +54,10 @@ def day(value: Any, zone: ZoneInfo) -> date | None:
     except ValueError:
         return None
     if len(str(value)) > 10 and moment.tzinfo:
-        moment = moment.astimezone(zone)
+        try:
+            moment = moment.astimezone(zone)
+        except OverflowError:
+            return None
     return moment.date()
 
 

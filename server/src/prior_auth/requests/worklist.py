@@ -77,7 +77,7 @@ cross join lateral (
       where q.request_id = r.request_id and q.item_id = r.item_id and q.outcome = 'waiting'
     ) as asked
   ) a
-  where r.request_id = w.id and r.settled_by is null and r.status <> 'not_needed'
+  where r.request_id = w.id and r.settled_by is null
 ) i
 order by w.due, w.id
 """

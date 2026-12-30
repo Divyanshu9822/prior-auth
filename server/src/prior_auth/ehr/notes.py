@@ -8,7 +8,7 @@ from datetime import date
 from zoneinfo import ZoneInfo
 
 from prior_auth.ehr.coded import is_mistake
-from prior_auth.ehr.fhir import LARGEST_FILE, Fhir, Row, row_of, rows_of
+from prior_auth.ehr.fhir import LARGEST_FILE, Fhir, Row, has_id, row_of, rows_of
 from prior_auth.ehr.words import concept, day, line
 from prior_auth.web import NoAnswer
 
@@ -42,7 +42,7 @@ def version_of(row: Row) -> str:
 
 
 def is_current(row: Row) -> bool:
-    return bool(row.get("id")) and row.get("status") == "current" and not is_mistake(row)
+    return has_id(row) and row.get("status") == "current" and not is_mistake(row)
 
 
 def signed(row: Row) -> str:
