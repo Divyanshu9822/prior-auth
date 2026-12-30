@@ -2,7 +2,8 @@
 
 import re
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import quote, unquote, urlencode, urljoin, urlsplit
@@ -67,6 +68,16 @@ class Fhir:
     def out_of_time(self) -> bool:
         return time.monotonic() > self.until
 
+    @contextmanager
+    def at_most(self, share: float) -> Iterator[None]:
+        """Only this share of the time that is left, so one slow part leaves some for the others."""
+        whole, now = self.until, time.monotonic()
+        self.until = now + max(0.0, whole - now) * share
+        try:
+            yield
+        finally:
+            self.until = whole
+
     def inside(self, url: str) -> str:
         """The full address, if it belongs to this EHR. A token or a patient's id must not go elsewhere."""
         full = urljoin(f"{self.base}/", url)
@@ -92,6 +103,8 @@ class Fhir:
                 return ask()
             except NoAnswer as error:
                 if error.status is not None and error.status not in WORTH_ANOTHER_TRY:
+                    raise
+                if self.out_of_time:
                     raise
             time.sleep(wait)
         return ask()
