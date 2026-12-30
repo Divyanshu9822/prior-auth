@@ -14,7 +14,7 @@ from prior_auth.audit.chain import Result
 from prior_auth.config import Settings
 from prior_auth.db import Conn, Pool, open_pool
 from prior_auth.documents.files import DiskFiles, FileStore
-from prior_auth.documents.identity import pages_naming
+from prior_auth.documents.identity import pages_filed, pages_naming
 from prior_auth.documents.pages import CannotRead, Page
 from prior_auth.documents.parser import ask_parser
 from prior_auth.worker.queue import ClaimLost, Job, Queue
@@ -24,12 +24,17 @@ log = logging.getLogger(__name__)
 PAUSE = 1.0
 CLEAN_UP_EVERY = 3600
 
-LEASE_MINUTES = 3
+# Longer than the parser may take for the longest file, with time left to save the pages.
+LEASE_MINUTES = 20
 
 
 class Reader:
     def __init__(
-        self, pool: Pool, files: FileStore, history_key: bytes, read: Callable[[bytes], list[Page]]
+        self,
+        pool: Pool,
+        files: FileStore,
+        history_key: bytes,
+        read: Callable[[bytes, str], list[Page]],
     ) -> None:
         self.pool, self.files, self.read = pool, files, read
         self.queue = Queue(pool, history_key, ["read_document"], LEASE_MINUTES)
@@ -43,7 +48,7 @@ class Reader:
         try:
             if job.tried_too_often:
                 raise CannotRead("tried too often")
-            pages = self.read(self._content(job, document))
+            pages = self.read(*self._content(job, document))
         except CannotRead:
             self._finish(job, document, "unreadable", [])
         except Exception as error:
@@ -62,22 +67,35 @@ class Reader:
             for row in conn.execute("select forget_unfinished_files() as name").fetchall():
                 self.files.remove(row["name"])
 
-    def _content(self, job: Job, document: UUID) -> bytes:
+    def _content(self, job: Job, document: UUID) -> tuple[bytes, str]:
         with self.queue.reading(job) as conn:
             file = conn.execute(
-                """select f.object_key, f.key_name, f.sha256 from document d join stored_file f on f.id = d.file_id
+                """select f.object_key, f.key_name, f.sha256, f.media_type from document d join stored_file f on f.id = d.file_id
                    where d.id = %s and f.state = 'ready'""",
                 [document],
             ).fetchone()
         if not file:
             raise CannotRead("the file is gone")
-        return self.files.read(file["object_key"], file["key_name"], file["sha256"])
+        content = self.files.read(file["object_key"], file["key_name"], file["sha256"])
+        return content, file["media_type"]
 
     def _named(self, conn: Conn, document: UUID, pages: list[Page]) -> list[bool]:
         person = conn.execute("select * from person_on_file(%s)", [document]).fetchone()
         if not person:
             raise CannotRead("already checked")
-        return pages_naming([page.text for page in pages], person["name"], person["born"])
+        filed = conn.execute(
+            "select from document where id = %s and source = 'ehr'", [document]
+        ).fetchone()
+        who = person["name"], person["born"]
+        named = pages_naming([page.text for page in pages], *who)
+        if filed is None:
+            return named
+        # A label on a scan can be misread, so a scan always has to name the patient.
+        trusted = pages_filed([page.text for page in pages], *who)
+        return [
+            ours or (page.read_by != "rapidocr" and fine)
+            for page, ours, fine in zip(pages, named, trusted, strict=True)
+        ]
 
     def _finish(self, job: Job, document: UUID, verdict: str | None, pages: list[Page]) -> None:
         saved: list[UUID] = []
@@ -125,10 +143,13 @@ class Reader:
         conn.execute("update stored_file set state = 'ready' where id = %s", [file_id])
         conn.execute(
             """insert into document_page
-                 (document_id, clinic_id, patient_id, number, body, cleared, reader, image_file_id)
-               values (%s, %s, %s, %s, %s, %s, 'pypdfium2', %s)""",
-            [document, *owner, number, page.text, cleared, file_id],
-        )
+                 (document_id, clinic_id, patient_id, number, body, cleared, handwritten, reader, image_file_id)
+               values (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+            [
+                document, *owner, number, page.text, cleared, page.maybe_handwritten, page.read_by,
+                file_id,
+            ],
+        )  # fmt: skip
 
 
 def keep_reading(settings: Settings) -> None:

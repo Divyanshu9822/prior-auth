@@ -1,0 +1,187 @@
+"""What the locked-away parser makes of each kind of file, over its socket."""
+
+import io
+import random
+import struct
+import zlib
+from collections.abc import Callable
+
+import pypdfium2
+import pytest
+from PIL import Image, ImageFilter
+
+from prior_auth.demo.pdf import one_page, scanned
+from prior_auth.documents.pages import SECONDS, CannotRead, Page
+from prior_auth.documents.reader import LEASE_MINUTES
+from prior_auth.documents.scans import in_reading_order
+
+type Parse = Callable[[bytes, str], list[Page]]
+
+NOTE = [
+    "Patient: Mary Sample    Born: 08/22/1951", "",
+    "Headache on 18 days a month, migraine on 12 days a month.",
+    "HIT-6 score today is 64. Topiramate 100 mg a day for 12 weeks.", "", "Signed by R. Imaginary, MD",
+]  # fmt: skip
+FACTS = [
+    "Mary Sample",
+    "08/22/1951",
+    "18 days a month",
+    "12 days a month",
+    "64",
+    "100 mg",
+    "12 weeks",
+]
+
+
+def as_pdf(*pictures: Image.Image) -> bytes:
+    out = io.BytesIO()
+    pictures[0].save(out, "PDF", save_all=True, append_images=pictures[1:], resolution=150)
+    return out.getvalue()
+
+
+def poor_fax() -> Image.Image:
+    page = pypdfium2.PdfDocument(one_page(NOTE))[0].render(scale=100 / 72).to_pil().convert("L")
+    page = page.rotate(-1.2, Image.Resampling.BICUBIC, fillcolor=255)
+    page = page.filter(ImageFilter.GaussianBlur(0.5)).point(lambda v: 255 if v > 150 else 0)
+    dice = random.Random(1)
+    for _ in range(page.width * page.height // 400):
+        place = dice.randrange(page.width), dice.randrange(page.height)
+        page.putpixel(place, dice.choice((0, 255)))
+    return page.convert("1")
+
+
+def test_a_pdf_with_text_keeps_its_own_words(parse: Parse) -> None:
+    (page,) = parse(one_page(NOTE), "application/pdf")
+    assert page.read_by == "pypdfium2"
+    assert not page.maybe_handwritten
+    assert all(fact in page.text for fact in FACTS)
+
+
+def test_a_clean_scan(parse: Parse) -> None:
+    (page,) = parse(scanned(NOTE), "image/png")
+    assert page.read_by == "rapidocr"
+    assert page.maybe_handwritten
+    assert all(fact in page.text for fact in FACTS), page.text
+    assert Image.open(io.BytesIO(page.picture)).format == "JPEG"
+
+
+def test_a_poor_fax_of_two_pages(parse: Parse) -> None:
+    pages = parse(as_pdf(poor_fax(), poor_fax()), "application/pdf")
+    assert len(pages) == 2
+    lost = [fact for fact in FACTS if fact not in pages[1].text]
+    assert len(lost) <= 1, pages[1].text
+
+
+def test_a_fax_stamp_does_not_hide_the_page_below(parse: Parse) -> None:
+    scan = pypdfium2.PdfDocument(as_pdf(Image.open(io.BytesIO(scanned(NOTE)))))
+    stamp = pypdfium2.PdfDocument(one_page(["Received by fax, page 1 of 1"]))
+    both = pypdfium2.PdfDocument.new()
+    sheet = both.new_page(612, 792)
+    for source in (scan, stamp):
+        sheet.insert_obj(source.page_as_xobject(0, both).as_pageobject())
+    sheet.gen_content()
+    out = io.BytesIO()
+    both.save(out)
+    (page,) = parse(out.getvalue(), "application/pdf")
+    assert page.read_by == "rapidocr"
+    assert "Mary Sample" in page.text
+
+
+def test_lines_of_a_tilted_page_stay_together() -> None:
+    def box(x: float, y: float) -> list[list[float]]:
+        y += x * 0.05
+        return [[x, y], [x + 200, y + 10], [x + 200, y + 30], [x, y + 20]]
+
+    boxes = [box(800, 0), box(0, 30), box(0, 0), box(800, 30)]
+    assert in_reading_order(boxes, ["b", "c", "a", "d"]) == "a   b\nc   d"
+
+
+HTML = b"""<html><head><title>x</title><style>p{}</style></head><body><h1>Visit</h1>
+<script>alert('stolen')</script><img src="https://example.com/a.png" onerror="alert(1)">
+<p>Migraine on <b>12 days</b> a&nbsp;month</p><p style="display:none">20 days</p>
+<table><tr><td>HIT-6</td><td>64</td></tr></table></body></html>"""
+
+CDA = b"""<?xml version="1.0"?><ClinicalDocument xmlns="urn:hl7-org:v3"><recordTarget><patientRole><patient>
+<name><given>Mary</given><family>Sample</family></name><birthTime value="19510822"/></patient></patientRole></recordTarget>
+<author><assignedAuthor><assignedPerson><name><given>Ann</given></name></assignedPerson></assignedAuthor></author>
+<component><structuredBody><component><section><code code="1"/><title>Plan</title><text><paragraph>Migraine on
+12 days a month</paragraph><list><item>Topiramate</item></list></text></section></component></structuredBody></component>
+</ClinicalDocument>"""
+
+
+def test_a_web_page_note_keeps_only_what_a_reader_sees(parse: Parse) -> None:
+    (page,) = parse(HTML, "text/html")
+    assert page.read_by == "note"
+    assert "Migraine on 12 days a month" in page.text
+    assert "HIT-6 64" in " ".join(page.text.split())
+    assert not any(word in page.text for word in ("stolen", "20 days", "example.com", "p{}"))
+
+
+def test_a_cda_note_names_its_patient(parse: Parse) -> None:
+    (page,) = parse(CDA, "application/xml")
+    lines = [line for line in page.text.split("\n") if line]
+    assert lines == [
+        "Patient: Mary Sample", "Born: 08/22/1951", "Plan", "Migraine on 12 days a month", "Topiramate",
+    ]  # fmt: skip
+
+
+def test_long_text_becomes_pages(parse: Parse) -> None:
+    text = "\n".join(f"Line {n} caf\u00e9" for n in range(150))
+    pages = parse(text.encode("cp1252"), "text/plain")
+    assert len(pages) == 3
+    assert "Line 149 caf\u00e9" in pages[-1].text
+
+
+def huge_picture() -> bytes:
+    """A tiny file that says it is 60,000 by 60,000 dots."""
+
+    def part(name: bytes, body: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(body)) + name + body + struct.pack(">I", zlib.crc32(name + body))
+        )
+
+    head = struct.pack(">IIBBBBB", 60_000, 60_000, 8, 0, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + part(b"IHDR", head)
+        + part(b"IDAT", zlib.compress(b"\0"))
+        + part(b"IEND", b"")
+    )
+
+
+BOMB = b'<!DOCTYPE a [<!ENTITY b "bbbb"><!ENTITY c "&b;&b;&b;&b;">]><a>&c;</a>'
+OUTSIDE = b'<!DOCTYPE a [<!ENTITY b SYSTEM "file:///etc/passwd">]><a>&b;</a>'
+
+
+@pytest.mark.parametrize(
+    ("content", "kind"),
+    [
+        (b"%PDF-1.4 broken", "application/pdf"),
+        (one_page(NOTE), "image/png"),
+        (huge_picture(), "image/png"),
+        (BOMB, "application/xml"),
+        (OUTSIDE, "application/xml"),
+        (b"<a><b></a>", "application/xml"),
+        (b"<nonXMLBody><text representation='B64'>AAAA</text></nonXMLBody>", "application/xml"),
+        (b"word\n" * 200_000, "text/plain"),
+        (b"a" * 6_000_000, "text/html"),
+        (b"MZ", "application/x-msdownload"),
+    ],
+    ids=["broken", "wrong kind", "huge picture", "entity bomb", "outside file", "broken xml",
+         "file inside", "endless lines", "too large", "unknown"],
+)  # fmt: skip
+def test_harmful_files_are_refused_and_the_parser_goes_on(
+    parse: Parse, content: bytes, kind: str
+) -> None:
+    with pytest.raises(CannotRead):
+        parse(content, kind)
+    assert parse(b"still here", "text/plain")[0].text == "still here"
+
+
+def test_deeply_nested_html_is_harmless(parse: Parse) -> None:
+    (page,) = parse(b"<div hidden>" + b"<p>" * 100_000 + b"x" + b"</div>seen", "text/html")
+    assert page.text == "seen"
+
+
+def test_the_reader_waits_longer_than_the_parser_may_take() -> None:
+    assert LEASE_MINUTES * 60 > SECONDS + 120

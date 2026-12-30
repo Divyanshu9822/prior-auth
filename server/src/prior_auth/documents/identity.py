@@ -3,6 +3,13 @@
 import re
 from datetime import date
 
+# "Patient: Pat", "Name: Pat", "DOB", "Born 1/2/1948". The word patient alone is in almost every note.
+LABEL = re.compile(
+    r"\b(?:patient|pt)(?:'s)?(?:\s+name)?\s*[:#=]|\bname\s*[:#=]|\bd\.?\s?[o0]\.?\s?b\b"
+    r"|\bborn\b|\bbirth\s?(?:date|day)\b|\bdate\s+of\s+birth\b",
+    re.I,
+)
+
 
 def _plain(text: str) -> str:
     return " ".join(re.findall(r"[^\W_]+", text.lower()))
@@ -29,3 +36,13 @@ def pages_naming(pages: list[str], name: str, born: date) -> list[bool]:
         text = f" {_plain(page)} "
         found.append(wanted <= set(text.split()) and any(f" {day} " in text for day in dates))
     return found
+
+
+def pages_filed(pages: list[str], name: str, born: date) -> list[bool]:
+    """For notes the EHR already files under this patient. Many carry no name at all, and those count.
+    A page that does carry a name or birth date label must match, because a fax can be misfiled."""
+    named = pages_naming(pages, name, born)
+    return [
+        ours or bool(page.strip() and not LABEL.search(page))
+        for page, ours in zip(pages, named, strict=True)
+    ]

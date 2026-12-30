@@ -2,8 +2,11 @@
 
 import fcntl
 import os
+import subprocess
 import tempfile
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
+from functools import partial
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -14,6 +17,8 @@ from psycopg.rows import dict_row
 
 from prior_auth.config import Settings
 from prior_auth.demo.seed import load_demo
+from prior_auth.documents.pages import Page
+from prior_auth.documents.parser import ask_parser
 from prior_auth.keys import create_keys
 from prior_auth.migrate import migrate
 
@@ -102,3 +107,23 @@ def owner(settings: Settings) -> Iterator[psycopg.Connection[Any]]:
     """Looks behind the scenes, with no access rules in the way."""
     with psycopg.connect(settings.owner_database, row_factory=dict_row, autocommit=True) as conn:
         yield conn
+
+
+@pytest.fixture(scope="session")
+def parse() -> Iterator[Callable[[bytes, str], list[Page]]]:
+    """The real parser with its own Python and packages, as in its container, over its socket."""
+    server = Path(__file__).parents[1]
+    environment = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
+    with tempfile.TemporaryDirectory(dir="/tmp") as folder:
+        place = Path(folder) / "s"
+        parser = subprocess.Popen(
+            ["uv", "run", "-q", "--frozen", "--project", server / "parser", "python", "-m",
+             "prior_auth.documents.parser", place],
+            env=environment | {"PYTHONPATH": str(server / "src")},
+        )  # fmt: skip
+        while not place.exists():
+            assert parser.poll() is None, "the parser did not start"
+            time.sleep(0.05)
+        yield partial(ask_parser, place)
+        parser.terminate()
+        parser.wait()

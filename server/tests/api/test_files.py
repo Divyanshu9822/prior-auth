@@ -3,11 +3,7 @@
 import hashlib
 import io
 import re
-import tempfile
-from collections.abc import Iterator
-from pathlib import Path
-from threading import Thread
-from time import sleep
+from collections.abc import Callable, Iterator
 from typing import Any
 from uuid import uuid4
 
@@ -19,11 +15,10 @@ from PIL import Image
 
 from prior_auth.config import Settings
 from prior_auth.db import open_pool
-from prior_auth.demo.pdf import one_page
+from prior_auth.demo.pdf import one_page, scanned
 from prior_auth.documents.adding import MOST_WAITING
 from prior_auth.documents.files import DiskFiles
-from prior_auth.documents.pages import CannotRead, read_pages
-from prior_auth.documents.parser import ask_parser, serve
+from prior_auth.documents.pages import Page
 from prior_auth.documents.reader import Reader
 from tests.api.conftest import SignIn
 from tests.api.test_outcome import words
@@ -39,10 +34,10 @@ FORM = {
 
 
 @pytest.fixture
-def reader(settings: Settings) -> Iterator[Reader]:
+def reader(settings: Settings, parse: Callable[[bytes, str], list[Page]]) -> Iterator[Reader]:
     pool = open_pool(settings.reader_database, 1)
     files = DiskFiles(settings.files_dir, settings.app_keys / "file_keys")
-    yield Reader(pool, files, settings.history_key, read_pages)
+    yield Reader(pool, files, settings.history_key, parse)
     pool.close()
 
 
@@ -148,7 +143,8 @@ def test_the_demo_takes_only_samples(signed_in: SignIn, reader: Reader) -> None:
     for kind, verdict in (
         ("note", "yes"),
         ("other_patient", "wrong_patient"),
-        ("scan", "unreadable"),
+        ("scan", "yes"),
+        ("unreadable", "unreadable"),
     ):
         made = desk.client.post(f"{desk.path}/sample-files", json={"kind": kind})
         assert made.status_code == 201, made.text
@@ -210,18 +206,6 @@ def test_waiting_files_have_a_limit(mary: Desk) -> None:
     assert codes == [201] * MOST_WAITING + [429]
 
 
-def test_the_parser_answers_over_its_socket() -> None:
-    with tempfile.TemporaryDirectory(dir="/tmp") as folder:
-        place = Path(folder) / "s"
-        Thread(target=serve, args=(place,), daemon=True).start()
-        while not place.exists():
-            sleep(0.01)
-        pages = ask_parser(place, one_page([MARY]))
-        assert MARY.split("  ")[0] in pages[0].text
-        with pytest.raises(CannotRead):
-            ask_parser(place, b"%PDF-1.4 broken")
-
-
 def test_a_file_swapped_on_disk_is_refused(settings: Settings) -> None:
     files = DiskFiles(settings.files_dir, settings.app_keys / "file_keys")
     name = uuid4()
@@ -264,3 +248,59 @@ def test_clinics_take_turns(mary: Desk, reader: Reader, owner: psycopg.Connectio
     claimed = reader.queue.claim()
     assert claimed
     assert claimed.request_id is None
+
+
+def test_a_scan_becomes_proof_and_says_how_it_was_read(
+    mary: Desk, reader: Reader, owner: psycopg.Connection[Any]
+) -> None:
+    document = add(mary, scanned([MARY, "", "Migraine on 12 days a month."])).json()["id"]
+    reader.run_once()
+    page = owner.execute("select * from document_page where document_id = %s", [document])
+    assert page.fetchone().items() >= {  # type: ignore[union-attr]
+        "cleared": True, "handwritten": True, "reader": "rapidocr"}.items()  # fmt: skip
+    chosen = {"document_id": document, "page": 1, "quote": "12 days a month", "value": "12 days"}
+    assert mary.act(MIGRAINE, "proof", **chosen).status_code == 200
+
+
+NO_NAME = "Neurology visit. Migraine on 12 days a month."
+
+
+@pytest.mark.parametrize(
+    ("kind", "content", "usable"),
+    [
+        ("text/plain", NO_NAME.encode(), "yes"),
+        ("text/html", f"<p>{MARY}</p><p>{NO_NAME}</p>".encode(), "yes"),
+        ("text/plain", f"Patient: Pat Elsewhere\n{NO_NAME}".encode(), "wrong_patient"),
+        ("image/png", scanned([NO_NAME]), "wrong_patient"),
+        ("text/plain", b"  \n ", "unreadable"),
+    ],
+    ids=["no name", "named", "someone else", "scan without a name", "empty"],
+)
+def test_a_note_from_the_ehr(
+    mary: Desk,
+    reader: Reader,
+    owner: psycopg.Connection[Any],
+    kind: str,
+    content: bytes,
+    usable: str,
+) -> None:
+    name, checksum = uuid4(), hashlib.sha256(content).digest()
+    reader.files.save(name, content)
+    row = owner.execute(
+        """with r as (select * from request where id = %(request)s),
+             f as (insert into stored_file (clinic_id, patient_id, kind, object_key, media_type, bytes, sha256, key_name, state)
+               select clinic_id, patient_id, 'document', %(name)s, %(kind)s, 1, %(sum)s, %(key)s, 'ready' from r returning *),
+             d as (insert into document (clinic_id, patient_id, source, title, file_id)
+               select clinic_id, patient_id, 'ehr', 'Visit', id from f returning *),
+             j as (insert into job (kind, same_work_key, clinic_id, patient_id, input)
+               select 'read_document', 'k', clinic_id, patient_id, jsonb_build_object('document_id', id) from d)
+           select id from d""",
+        {
+            "request": mary.data["request"]["id"], "name": name, "kind": kind, "sum": checksum,
+            "key": reader.files.key_name,
+        },
+    ).fetchone()  # fmt: skip
+    assert row
+    assert reader.run_once()
+    found = owner.execute("select usable from document where id = %s", [row["id"]]).fetchone()
+    assert found == {"usable": usable}

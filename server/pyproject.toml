@@ -54,7 +54,7 @@ strict = true
 packages = ["prior_auth"]
 
 [[tool.mypy.overrides]]
-module = ["pypdfium2", "reportlab.*"]
+module = ["pypdfium2.*", "rapidocr", "numpy", "reportlab.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

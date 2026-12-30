@@ -1,0 +1,18 @@
+# What the locked-away file parser needs. It is kept apart so the other images stay small, and it runs
+# on Python 3.14 because ONNX Runtime has no version for 3.15 yet.
+[project]
+name = "prior-auth-parser"
+version = "0.1.0"
+description = "Opens files from outside and turns them into pages"
+license = "Apache-2.0"
+classifiers = ["Private :: Do Not Upload"]
+requires-python = ">=3.14,<3.15"
+dependencies = [
+  "onnxruntime>=1.32",
+  "pillow>=13.0.0",
+  "pypdfium2>=5.16.1",
+  "rapidocr==3.10.1",
+]
+
+[tool.uv]
+package = false

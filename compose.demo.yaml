@@ -23,7 +23,6 @@ services:
     environment: *demo
   parser:
     extends: { file: compose.yaml, service: parser }
-    environment: *demo
   reader:
     extends: { file: compose.yaml, service: reader }
     environment: *demo

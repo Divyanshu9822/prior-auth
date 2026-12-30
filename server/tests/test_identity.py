@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from prior_auth.documents.identity import pages_naming
+from prior_auth.documents.identity import pages_filed, pages_naming
 
 BORN = date(1951, 8, 2)
 
@@ -37,3 +37,20 @@ def test_almost_is_not_enough(page: str) -> None:
 
 def test_name_and_date_must_share_a_page() -> None:
     assert pages_naming(["Mary Sample", "8/2/1951"], "Mary Sample", BORN) == [False, False]
+
+
+@pytest.mark.parametrize(
+    ("page", "cleared"),
+    [
+        ("Neurology visit. The patient reports 12 migraine days.", True),
+        ("Patient: Mary Sample  DOB 8/2/1951", True),
+        ("Patient: Pat Elsewhere\n12 migraine days", False),
+        ("Name: Pat Elsewhere", False),
+        ("D.O.B. 1/2/1948", False),
+        ("D0B 1/2/1948", False),
+        ("Pt: Mary Sample", False),
+        ("", False),
+    ],
+)
+def test_notes_filed_by_the_ehr(page: str, cleared: bool) -> None:
+    assert pages_filed([page], "Mary Sample", BORN) == [cleared]

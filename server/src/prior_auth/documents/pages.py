@@ -1,23 +1,30 @@
 """Turns a file into pages of text and pictures. A harmful file could take over whatever opens it,
-so this runs in a process of its own, with limits, and answers in plain JSON."""
+so this runs in a process of its own, with limits, and answers in plain JSON, one page at a time."""
 
 import base64
 import contextlib
-import io
 import json
 import multiprocessing
 import resource
 import threading
-import warnings
+import time
+from collections.abc import Callable, Iterator
 from multiprocessing.connection import Connection
-from typing import Any, NamedTuple
+from typing import Literal, NamedTuple, get_args
 
 MOST_PAGES = 100
-SECONDS = 90
-MEMORY = 1_500_000_000
-WIDEST = 1700
-LARGEST = 160_000_000
 LONGEST_PAGE = 200_000
+LARGEST_PAGE = 20_000_000
+
+# A scanned page takes two to four seconds, more on a slow server. One that takes a minute is stuck.
+PAGE_SECONDS = 60
+SECONDS = 900
+THREADS = 4
+MEMORY = 6_000_000_000
+
+NOTES = ("text/plain", "text/html", "application/xml")
+
+ReadBy = Literal["pypdfium2", "rapidocr", "note"]
 
 
 class CannotRead(Exception):
@@ -27,6 +34,32 @@ class CannotRead(Exception):
 class Page(NamedTuple):
     text: str
     picture: bytes
+    read_by: ReadBy
+
+    @property
+    def maybe_handwritten(self) -> bool:
+        """Nothing tells typed from handwritten reliably, not even the engine's own confidence, which
+        stays high on wrong numbers. So every page read from a picture counts as maybe handwritten."""
+        return self.read_by == "rapidocr"
+
+
+def pack(page: Page) -> dict[str, str]:
+    picture = base64.b64encode(page.picture).decode()
+    return {"text": page.text, "picture": picture, "read_by": page.read_by}
+
+
+def unpack(found: object) -> Page:
+    """What comes back was made from a hostile file, so nothing in it is taken on trust."""
+    try:
+        text, picture, read_by = (found[k] for k in ("text", "picture", "read_by"))  # type: ignore[index]
+        page = Page(text, base64.b64decode(picture, validate=True), read_by)
+    except KeyError, TypeError, ValueError:
+        raise CannotRead("the answer makes no sense") from None
+    if not isinstance(text, str) or len(text) > LONGEST_PAGE or read_by not in get_args(ReadBy):
+        raise CannotRead("the answer makes no sense")
+    if page.picture[:3] != b"\xff\xd8\xff":
+        raise CannotRead("the answer makes no sense")
+    return page
 
 
 def media_type(content: bytes) -> str | None:
@@ -43,75 +76,62 @@ def media_type(content: bytes) -> str | None:
     return None
 
 
-def read_pages(content: bytes) -> list[Page]:
-    ours, theirs = multiprocessing.get_context("spawn").Pipe(duplex=False)
-    child = multiprocessing.get_context("spawn").Process(target=_answer, args=(theirs, content))
+def read_pages(content: bytes, kind: str) -> list[Page]:
+    spawn = multiprocessing.get_context("spawn")
+    ours, theirs = spawn.Pipe(duplex=False)
+    child = spawn.Process(target=_answer, args=(theirs, content, kind))
     child.start()
     theirs.close()
-    # Stopping the child ends the wait below too, even when it stopped halfway through its answer.
-    limit = threading.Timer(SECONDS, child.kill)
-    limit.start()
+    end = time.monotonic() + SECONDS
+    pages: list[Page] = []
     try:
-        found: Any = json.loads(ours.recv_bytes(LARGEST))
-    except EOFError, OSError:
-        raise CannotRead("stopped, too slow or too large") from None
+        while (found := _next(ours, child.kill, end)) != "end":
+            pages.append(unpack(found))
+            if len(pages) > MOST_PAGES:
+                raise CannotRead("too long")
     finally:
-        limit.cancel()
         child.kill()
         child.join()
         ours.close()
-    if found is None:
-        raise CannotRead("broken, locked or too long")
-    return [Page(page["text"], base64.b64decode(page["picture"])) for page in found]
+    if not pages:
+        raise CannotRead("no pages")
+    return pages
 
 
-def _answer(pipe: Connection, content: bytes) -> None:
+def _next(pipe: Connection, stop: Callable[[], None], end: float) -> object:
+    """Stopping the child ends the wait too, even when it stopped halfway through its answer."""
+    limit = threading.Timer(max(min(PAGE_SECONDS, end - time.monotonic()), 0), stop)
+    limit.start()
+    try:
+        return json.loads(pipe.recv_bytes(LARGEST_PAGE))
+    except EOFError, OSError, ValueError:
+        raise CannotRead("stopped, too slow or too large") from None
+    finally:
+        limit.cancel()
+
+
+def _answer(pipe: Connection, content: bytes, kind: str) -> None:
     # Not every system allows these limits.
     with contextlib.suppress(ValueError, OSError):
         resource.setrlimit(resource.RLIMIT_AS, (MEMORY, MEMORY))
     with contextlib.suppress(ValueError, OSError):
-        resource.setrlimit(resource.RLIMIT_CPU, (SECONDS, SECONDS))
+        resource.setrlimit(resource.RLIMIT_CPU, (SECONDS * THREADS, SECONDS * THREADS))
     try:
-        pages = _pdf(content) if media_type(content) == "application/pdf" else _images(content)
-        found = [{"text": p.text, "picture": base64.b64encode(p.picture).decode()} for p in pages]
-        pipe.send_bytes(json.dumps(found).encode())
+        for page in _pages(content, kind):
+            pipe.send_bytes(json.dumps(pack(page)).encode())
+        pipe.send_bytes(b'"end"')
     except Exception:
         pipe.send_bytes(b"null")
 
 
-def _pdf(content: bytes) -> list[Page]:
-    import pypdfium2
+def _pages(content: bytes, kind: str) -> Iterator[Page]:
+    """Imported here, so the libraries that open files load only inside the limits."""
+    if kind in NOTES:
+        from prior_auth.documents.notes import read_note
 
-    document = pypdfium2.PdfDocument(content)
-    if not 0 < len(document) <= MOST_PAGES:
+        return read_note(content, kind)
+    if media_type(content) != kind:
         raise CannotRead
-    pages = []
-    for page in document:
-        text = page.get_textpage().get_text_bounded().replace("\r\n", "\n").replace("\x00", "")
-        if len(text) > LONGEST_PAGE:
-            raise CannotRead
-        scale = min(1.8, WIDEST / max(page.get_width(), page.get_height(), 1))
-        pages.append(Page(text.strip(), _jpeg(page.render(scale=scale).to_pil())))
-    return pages
+    from prior_auth.documents.pictures import read_images, read_pdf
 
-
-def _images(content: bytes) -> list[Page]:
-    from PIL import Image, ImageOps, ImageSequence
-
-    warnings.simplefilter("error", Image.DecompressionBombWarning)
-    with Image.open(io.BytesIO(content), formats=["JPEG", "PNG", "TIFF"]) as image:
-        if getattr(image, "n_frames", 1) > MOST_PAGES:
-            raise CannotRead
-        return [
-            Page("", _jpeg(ImageOps.exif_transpose(frame.copy())))
-            for frame in ImageSequence.Iterator(image)
-        ]
-
-
-def _jpeg(image: Any) -> bytes:
-    """A fresh picture, so nothing hidden in the original comes along."""
-    image = image.convert("RGB")
-    image.thumbnail((WIDEST, WIDEST * 2))
-    out = io.BytesIO()
-    image.save(out, "JPEG", quality=80)
-    return out.getvalue()
+    return read_pdf(content) if kind == "application/pdf" else read_images(content)

@@ -1,20 +1,22 @@
 """The only part that opens files from outside. It runs alone: no network, no keys, no database, no stored files.
 The reader hands it one file at a time over a local socket and gets plain pages back."""
 
-import base64
+import contextlib
 import json
 import logging
 import socket
+import sys
 import time
 from pathlib import Path
 
 from prior_auth.documents.pages import (
-    LONGEST_PAGE,
     MOST_PAGES,
     SECONDS,
     CannotRead,
     Page,
+    pack,
     read_pages,
+    unpack,
 )
 
 log = logging.getLogger(__name__)
@@ -59,31 +61,34 @@ def serve(place: Path) -> None:
 
 
 def answer_one(link: socket.socket) -> None:
-    content = _receive(link, LARGEST_FILE, time.monotonic() + 30)
+    end = time.monotonic() + 30
+    kind = _receive(link, 100, end).decode()
+    content = _receive(link, LARGEST_FILE, end)
     try:
-        pages = read_pages(content)
-        found = [{"text": p.text, "picture": base64.b64encode(p.picture).decode()} for p in pages]
-        body = json.dumps(found).encode()
+        body = json.dumps([pack(page) for page in read_pages(content, kind)]).encode()
     except CannotRead:
         body = b"null"
     link.settimeout(30)
     _send(link, body)
 
 
-def ask_parser(place: Path, content: bytes) -> list[Page]:
-    """The answer comes from a part that handles hostile files, so nothing in it is taken on trust."""
+def ask_parser(place: Path, content: bytes, kind: str) -> list[Page]:
     with socket.socket(socket.AF_UNIX) as link:
         link.settimeout(30)
         link.connect(str(place))
+        _send(link, kind.encode())
         _send(link, content)
         body = _receive(link, LARGEST_ANSWER, time.monotonic() + SECONDS + 30)
     try:
         found = json.loads(body)
-        if not isinstance(found, list) or not 0 < len(found) <= MOST_PAGES:
-            raise CannotRead("broken, locked or too long")
-        pages = [Page(str(p["text"]), base64.b64decode(p["picture"], validate=True)) for p in found]
-    except ValueError, KeyError, TypeError:
+    except ValueError:
         raise CannotRead("the answer makes no sense") from None
-    if any(len(p.text) > LONGEST_PAGE or p.picture[:3] != b"\xff\xd8\xff" for p in pages):
-        raise CannotRead("the answer makes no sense")
-    return pages
+    if not isinstance(found, list) or not 0 < len(found) <= MOST_PAGES:
+        raise CannotRead("broken, locked or too long")
+    return [unpack(page) for page in found]
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    with contextlib.suppress(KeyboardInterrupt):
+        serve(Path(sys.argv[1]))

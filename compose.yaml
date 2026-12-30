@@ -76,11 +76,13 @@ services:
 
   # Opens files from outside. It has no network, no keys and no stored files, so a harmful file gets nothing.
   parser:
-    <<: *server
-    command: prior-auth open-files
+    <<: *locked-down
+    image: prior-auth-parser
+    build: { context: server, target: parser }
     network_mode: none
     volumes: [parser:/run/parser]
-    mem_limit: 2g
+    tmpfs: ["/tmp:size=100m"]
+    mem_limit: 3g
     restart: unless-stopped
     healthcheck:
       test: test -S /run/parser/socket
