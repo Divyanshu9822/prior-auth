@@ -2,6 +2,7 @@
 
 import io
 import random
+import re
 import struct
 import zlib
 from collections.abc import Callable
@@ -85,6 +86,95 @@ def test_a_fax_stamp_does_not_hide_the_page_below(parse: Parse) -> None:
     (page,) = parse(out.getvalue(), "application/pdf")
     assert page.read_by == "rapidocr"
     assert "Mary Sample" in page.text
+
+
+SEEN = "Grocery list: milk, eggs and bread for the week."
+UNSEEN = "Patient: Mary Sample Born: 08/22/1951 Migraine on 25 days a month."
+
+
+def painted(content: str) -> bytes:
+    """One page with exactly these drawing steps."""
+    pdf = one_page(["x"])
+    start = pdf.index(b"<< /Length")
+    end = pdf.index(b"endstream", start) + len(b"endstream")
+    body = content.encode("latin-1")
+    stream = b"<< /Length %d >>\nstream\n%s\nendstream" % (len(body), body)
+    return pdf[:start] + stream + pdf[end:]
+
+
+def line(text: str, *, y: int = 700, size: float = 12, how: str = "") -> str:
+    return f"BT {how} /F1 {size} Tf 60 {y} Td ({text}) Tj ET "
+
+
+def pasted(*files: bytes) -> bytes:
+    """The first page of each file, one on top of the other."""
+    both = pypdfium2.PdfDocument.new()
+    sheet = both.new_page(612, 792)
+    for one in files:
+        source = pypdfium2.PdfDocument(one)
+        sheet.insert_obj(source.page_as_xobject(0, both).as_pageobject())
+    sheet.gen_content()
+    out = io.BytesIO()
+    both.save(out)
+    return out.getvalue()
+
+
+def scan_of(text: str) -> bytes:
+    page = pypdfium2.PdfDocument(painted(line(text)))[0]
+    return as_pdf(page.render(scale=150 / 72).to_pil())
+
+
+WHITE_BOX = "1 g 40 380 530 60 re f 0 g "
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        painted(line(SEEN) + line(UNSEEN, y=400, how="3 Tr")),
+        painted(line(SEEN) + line(UNSEEN, y=400, how="1 g")),
+        painted(line(SEEN) + line(UNSEEN, y=400, how="0.95 g")),
+        painted(line(SEEN) + line(UNSEEN, y=400, size=1)),
+        painted(line(SEEN) + line(UNSEEN, y=400) + WHITE_BOX),
+        painted(line(SEEN) + line(UNSEEN, y=400) + WHITE_BOX + line("Call the shop about delivery times", y=400)),
+        painted(line(SEEN) + line(UNSEEN, y=900)),
+        painted(line(SEEN * 4, size=2.9) + line(SEEN) + line("9", y=400, how="3 Tr")),
+        pasted(painted("".join(line(UNSEEN, y=y) for y in (700, 500, 400, 300))), scan_of(SEEN)),
+    ],
+    ids=["invisible", "white", "faint", "tiny", "covered", "written over", "off the page",
+         "one digit", "under a picture"],
+)  # fmt: skip
+def test_text_nobody_sees_does_not_count(parse: Parse, content: bytes) -> None:
+    (page,) = parse(content, "application/pdf")
+    assert "Mary" not in page.text
+    assert "25" not in page.text
+    assert not re.search(r"\b9\b", page.text)
+    assert "Grocery" in page.text
+
+
+def test_a_scan_with_its_own_hidden_words_is_read_again(parse: Parse) -> None:
+    wrong = "Patient: Mary Sample Born: 08/22/1951 Migraine on 75 days a month."
+    layer = painted("".join(line(wrong, y=y, how="3 Tr") for y in (700, 500, 480, 460, 440)))
+    (page,) = parse(pasted(scan_of(UNSEEN), layer), "application/pdf")
+    assert page.maybe_handwritten
+    assert "Mary Sample" in page.text
+    assert "25 days" in page.text
+    assert "75 days" not in page.text
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        painted("0.1 0.2 0.5 rg 40 690 530 30 re f " + line(UNSEEN, how="1 g")),
+        painted(line(UNSEEN) + "40 690 530 30 re S "),
+        painted(line(UNSEEN, size=6)),
+        pasted(as_pdf(Image.new("RGB", (850, 1100), "#eeeeff")), painted(line(UNSEEN * 4, size=5))),
+    ],
+    ids=["white on blue", "in a frame", "small print", "on a colored picture"],
+)
+def test_ordinary_pages_keep_their_own_words(parse: Parse, content: bytes) -> None:
+    (page,) = parse(content, "application/pdf")
+    assert page.read_by == "pypdfium2"
+    assert "Migraine on 25 days a month." in page.text
 
 
 def test_lines_of_a_tilted_page_stay_together() -> None:

@@ -10,6 +10,7 @@ from PIL import Image, ImageOps, ImageSequence
 
 from prior_auth.documents.pages import LONGEST_PAGE, MOST_PAGES, CannotRead, Page
 from prior_auth.documents.scans import LONGEST_SIDE, read_picture
+from prior_auth.documents.unseen import Look, agree, look_at, without
 
 WIDEST = 1700
 # Fax machines and scanners often stamp a line of real text on top of a page that is one big picture.
@@ -25,11 +26,18 @@ def read_pdf(content: bytes) -> Iterator[Page]:
         text = page.get_textpage().get_text_bounded().replace("\r\n", "\n").replace("\x00", "")
         if len(text) > LONGEST_PAGE:
             raise CannotRead
+        look, own = Look(), None
         if text.strip() and not (len(text) < ONLY_A_STAMP and _is_a_scan(page)):
             picture = page.render(scale=min(1.8, WIDEST / longest)).to_pil()
-            yield Page(text.strip(), jpeg(picture), "pypdfium2")
-        else:
-            yield _from_picture(page.render(scale=LONGEST_SIDE / longest).to_pil())
+            look = look_at(page, picture)
+            if not look.hides_text:
+                own = Page(text.strip(), jpeg(picture), "pypdfium2")
+        if own and not look.doubtful:
+            yield own
+            continue
+        picture = page.render(scale=LONGEST_SIDE / longest).to_pil()
+        read = _from_picture(picture, without(page, picture, look.faint))
+        yield own if own and agree(look.doubtful, read.text) else read
 
 
 def _is_a_scan(page: pypdfium2.PdfPage) -> bool:
@@ -50,8 +58,8 @@ def read_images(content: bytes) -> Iterator[Page]:
             yield _from_picture(ImageOps.exif_transpose(frame.copy()))
 
 
-def _from_picture(image: Image.Image) -> Page:
-    return Page(read_picture(image)[:LONGEST_PAGE], jpeg(image), "rapidocr")
+def _from_picture(image: Image.Image, words_from: Image.Image | None = None) -> Page:
+    return Page(read_picture(words_from or image)[:LONGEST_PAGE], jpeg(image), "rapidocr")
 
 
 def jpeg(image: Image.Image) -> bytes:
