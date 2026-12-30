@@ -23,7 +23,9 @@ PAGE = re.compile(r"=== PAGE (\d+) ===\n(.*?)(?==== PAGE |\Z)", re.DOTALL)
 class MadeUpAi:
     model = "demo"
 
-    def ask(self, prompt: str, schema: dict[str, Any], longest: int = 0) -> Answer:
+    def ask(
+        self, prompt: str, schema: dict[str, Any], longest: int = 0, seconds: float = 0
+    ) -> Answer:
         found: dict[str, Any] = {name: [] for name in schema["properties"]}
         for number, text in PAGE.findall(prompt):
             words = " ".join(text.split())

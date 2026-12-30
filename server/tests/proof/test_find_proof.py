@@ -1,6 +1,7 @@
 """The whole job, against the real database, with a made-up AI."""
 
 import hashlib
+import time
 from collections.abc import Iterator
 from typing import Any
 from uuid import UUID, uuid4
@@ -11,6 +12,7 @@ from psycopg.types.json import Jsonb
 
 from prior_auth.ai.client import Answer
 from prior_auth.config import Settings
+from prior_auth.proof import search as proof_search
 from prior_auth.proof.asking import INSTRUCTIONS
 from prior_auth.web import NoAnswer
 from prior_auth.worker import run
@@ -25,7 +27,9 @@ class FakeAi:
         self.prompts: list[str] = []
         self.broken = False
 
-    def ask(self, prompt: str, schema: dict[str, Any], longest: int = 0) -> Answer:
+    def ask(
+        self, prompt: str, schema: dict[str, Any], longest: int = 0, seconds: float = 0
+    ) -> Answer:
         self.prompts.append(prompt)
         if self.broken:
             raise NoAnswer("no answer")
@@ -308,3 +312,27 @@ def test_a_sent_request_is_never_touched(case: Case, ai: FakeAi) -> None:
     case.search()
     assert case.quotes("headache_days") == []
     assert case.status() == "sent"
+
+
+def test_pages_the_time_was_too_short_for_are_told(
+    case: Case, ai: FakeAi, monkeypatch: Any
+) -> None:
+    """The newest pages are read first. What is on the others stays open, never "not there"."""
+    case.page("Old note " + "x" * 3500)
+    case.page("18 headache days " + "y" * 3500)
+    case.owner.execute("update document set title = 'Old', written_on = '2020-01-01' where id in (select document_id from document_page where body like 'Old note%%')")  # fmt: skip
+    monkeypatch.setattr(proof_search, "MOST_SECONDS", 0.5)
+    ai.facts["headache_days"] = [days("18 headache days", 18, 2)]
+    answer = ai.ask
+
+    def slow(*asked: Any, **more: Any) -> Answer:
+        found = answer(*asked, **more)
+        time.sleep(0.6)
+        return found
+
+    monkeypatch.setattr(ai, "ask", slow)
+    case.search()
+    assert case.item("headache_days")["status"] == "found"
+    assert case.item("pain")["status"] == "could_not_check"
+    assert case.item("pain")["looked_in"] == ["Visit, Nov 1, 2026", "Not read: Old, Jan 1, 2020"]
+    assert case.one("select state from job where kind = 'find_proof'")["state"] == "done"

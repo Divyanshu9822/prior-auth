@@ -43,13 +43,14 @@ def find_proof(desk: Desk, job: Job) -> None:
                 [run, job.id, job.attempt, desk.ai.model, INSTRUCTIONS, found.seconds, found.refused],
             )  # fmt: skip
         not_checked = [str(kind) for kind in job.input.get("not_checked", [])]
-        looked = looked_in(pages, not_checked)
+        unread = found.unread if found else []
+        looked, gaps = looked_in(pages, unread, not_checked), bool(not_checked or unread)
         saver = Saver(conn, request, patient, job.clinic_id, run)
         still_open = {item.id for item in open_items(conn, request, chosen)}
         for item in items:
             if item.id in still_open:
                 facts = found.facts.get(item.name, []) if found else []
-                saver.save(item, facts, pages, looked, gaps=bool(not_checked))
+                saver.save(item, facts, pages, looked, gaps=gaps)
         move_on(conn, request)
         desk.queue.finish(conn, job, "proof_searched")
 

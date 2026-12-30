@@ -61,13 +61,20 @@ def lock_request(conn: Conn, request: UUID) -> bool:
     return row is not None
 
 
-def looked_in(pages: list[Page], not_checked: Iterable[str]) -> list[str]:
-    seen: dict[UUID, str] = {}
+def looked_in(pages: list[Page], unread: list[Page], not_checked: Iterable[str]) -> list[str]:
+    """A document counts as looked at only when all of its pages were."""
+    seen, missed = _names(pages), _names(unread)
+    read = [name for document, name in seen.items() if document not in missed]
+    return [*reversed(read), *(f"Not read: {name}" for name in (*missed.values(), *not_checked))]
+
+
+def _names(pages: list[Page]) -> dict[UUID, str]:
+    names: dict[UUID, str] = {}
     for page in pages:
         day = page.written_on
         when = f", {day:%b} {day.day}, {day.year}" if day else ""
-        seen[page.document] = page.title + when
-    return [*reversed(seen.values()), *(f"Not read: {kind}" for kind in not_checked)]
+        names[page.document] = page.title + when
+    return names
 
 
 class Saver:

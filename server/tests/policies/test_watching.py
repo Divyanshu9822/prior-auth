@@ -29,7 +29,9 @@ class FakeAi(LocalAi):
         super().__init__("http://127.0.0.1:1", "fake")
         self.asked: list[str] = []
 
-    def ask(self, prompt: str, schema: dict[str, Any], longest: int = 3000) -> Answer:
+    def ask(
+        self, prompt: str, schema: dict[str, Any], longest: int = 3000, seconds: float = 0
+    ) -> Answer:
         self.asked.append(prompt)
         row = {"action": "edit", "item": 1, "new_text": WORDING, "policy_quote": QUOTE}
         invented = row | {"policy_quote": "a sentence nobody wrote"}

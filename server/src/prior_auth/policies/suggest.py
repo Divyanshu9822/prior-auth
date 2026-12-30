@@ -1,15 +1,19 @@
 """Asks the local AI what a policy change means for a checklist. Code checks every suggestion, and
 a person decides about each one."""
 
+import time
 from dataclasses import dataclass
 from typing import Any, Literal
 
 from prior_auth.policies.compare import Change, has_words
+from prior_auth.web import NoAnswer
 from prior_auth.worker.desk import Ai
 
 MOST_AT_ONCE = 8000
 SHORTEST_QUOTE = 10
 LONGEST_WORDING = 2000
+# Well inside the time a job may take, so nobody else takes it over.
+MOST_SECONDS = 600
 
 ROW = {
     "action": {"enum": ["add", "edit", "retire"]},
@@ -72,8 +76,12 @@ def suggest(
 ) -> list[Suggestion]:
     checklist = "\n".join(f"{n}. {item.wording}" for n, item in enumerate(items, 1))
     found: dict[tuple[str, str | None], Suggestion] = {}
+    until = time.monotonic() + MOST_SECONDS
     for group in groups(changes):
-        answer = ai.ask(PROMPT.format(checklist=checklist, changes=group), SCHEMA)
+        left = until - time.monotonic()
+        if left <= 0:
+            raise NoAnswer("out of time")
+        answer = ai.ask(PROMPT.format(checklist=checklist, changes=group), SCHEMA, seconds=left)
         for row in answer.content.get("suggestions", []):
             good = checked(row, items, before, after)
             if good:
