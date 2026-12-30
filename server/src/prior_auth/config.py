@@ -29,6 +29,15 @@ class Settings(BaseSettings):
     # Both stay empty in the demo, and in a clinic that adds files by hand.
     ehr_url: str = ""
     ai_url: str = ""
+    ehr_kind: Literal["standard", "oracle"] = "oracle"
+    # Signing in to the EHR. Open test servers need none of it.
+    ehr_token_url: str = ""
+    ehr_client_id: str = ""
+    ehr_key_file: Path = Path("/keys/ehr/private_key.pem")
+    ehr_key_id: str = ""
+    # Where to look for orders when the EHR lists them only per patient: a FHIR Group, or ids with commas.
+    ehr_group: str = ""
+    ehr_patients: str = ""
     ai_model: str = "gemma-4-12b"
     # How many tokens the AI server holds at once. Longer records are read in parts.
     ai_context: int = Field(8192, ge=4096)

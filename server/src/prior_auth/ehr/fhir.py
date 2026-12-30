@@ -1,0 +1,132 @@
+"""Reads FHIR R4. It only ever asks, never writes, and never leaves the EHR's own address."""
+
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+from urllib.parse import quote, unquote, urlencode, urljoin, urlsplit
+
+from prior_auth.web import NoAnswer, fetch, fetch_json
+
+type Row = dict[str, Any]
+
+MOST_PAGES = 50
+LARGEST_PAGE = 20_000_000
+LARGEST_FILE = 25_000_000
+SECONDS = 30
+WAITS = (1.0, 3.0)
+WORTH_ANOTHER_TRY = (408, 429, 500, 502, 503, 504)
+
+# Where each kind of record says which patient it is about.
+OWNER = {"AllergyIntolerance": "patient", "Coverage": "beneficiary"}
+
+
+@dataclass(slots=True)
+class Found:
+    """`complete` is False when any part could not be read, so nobody mistakes that for "not there"."""
+
+    rows: list[Row] = field(default_factory=list)
+    complete: bool = True
+
+
+def list_of(value: Any) -> list[Any]:
+    return value if isinstance(value, list) else []
+
+
+def row_of(value: Any) -> Row:
+    return value if isinstance(value, dict) else {}
+
+
+def rows_of(value: Any) -> list[Row]:
+    return [row for row in list_of(value) if isinstance(row, dict)]
+
+
+def is_about(row: Row, patient: str) -> bool:
+    owner = row_of(row.get(OWNER.get(str(row.get("resourceType")), "subject"))).get("reference")
+    return isinstance(owner, str) and owner.split("/_history")[0].endswith(f"Patient/{patient}")
+
+
+class Fhir:
+    def __init__(
+        self, base: str, token: Callable[[], str] | None = None, waits: tuple[float, ...] = WAITS
+    ) -> None:
+        self.base, self.token, self.waits = base.rstrip("/"), token, waits
+
+    def inside(self, url: str) -> str:
+        """The full address, if it belongs to this EHR. A token or a patient's id must not go elsewhere."""
+        full = urljoin(f"{self.base}/", url)
+        ours, theirs = urlsplit(self.base), urlsplit(full)
+        path = unquote(unquote(theirs.path))
+        same_place = (ours.scheme, ours.netloc.lower()) == (theirs.scheme, theirs.netloc.lower())
+        below = path == ours.path or path.startswith(f"{ours.path}/")
+        if not same_place or not below or ".." in path.split("/") or "\\" in path:
+            raise NoAnswer("the address is outside the EHR", 0)
+        return full
+
+    def _headers(self, accept: str) -> dict[str, str]:
+        headers = {"Accept": accept, "User-Agent": "prior-auth"}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token()}"
+        return headers
+
+    def _patiently[T](self, ask: Callable[[], T]) -> T:
+        for wait in self.waits:
+            try:
+                return ask()
+            except NoAnswer as error:
+                if error.status is not None and error.status not in WORTH_ANOTHER_TRY:
+                    raise
+            time.sleep(wait)
+        return ask()
+
+    def _get(self, url: str) -> Row:
+        full = self.inside(url)
+        answer = self._patiently(
+            lambda: fetch_json(
+                full,
+                most=LARGEST_PAGE,
+                seconds=SECONDS,
+                headers=self._headers("application/fhir+json"),
+            )
+        )
+        if not isinstance(answer, dict):
+            raise NoAnswer("not a FHIR record", 0)
+        return answer
+
+    def read(self, kind: str, record: str) -> Row:
+        row = self._get(f"{kind}/{quote(record, safe='')}")
+        if row.get("resourceType") != kind:
+            raise NoAnswer("not the record we asked for", 0)
+        return row
+
+    def search(self, kind: str, wanted: Mapping[str, str], patient: str | None = None) -> Found:
+        """Every page of results. With a patient, records about anyone else are dropped."""
+        found = Found()
+        query = {"patient": patient, **wanted} if patient else dict(wanted)
+        url, seen = f"{kind}?{urlencode(query)}", set[str]()
+        while url:
+            if url in seen or len(seen) >= MOST_PAGES:
+                found.complete = False
+                break
+            seen.add(url)
+            try:
+                page = self._get(url)
+                if page.get("resourceType") != "Bundle":
+                    raise NoAnswer("not a list of results", 0)
+            except NoAnswer:
+                found.complete = False
+                break
+            for entry in rows_of(page.get("entry")):
+                row = row_of(entry.get("resource"))
+                if row.get("resourceType") == kind and (not patient or is_about(row, patient)):
+                    found.rows.append(row)
+            links = rows_of(page.get("link"))
+            url = next((str(x.get("url") or "") for x in links if x.get("relation") == "next"), "")
+        return found
+
+    def file(self, url: str, kind: str) -> tuple[bytes, str]:
+        full = self.inside(url)
+        headers = self._headers(kind or "*/*")
+        return self._patiently(
+            lambda: fetch(full, most=LARGEST_FILE, seconds=SECONDS, headers=headers)
+        )
