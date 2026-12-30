@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from prior_auth.access import people, sign_in_routes
 from prior_auth.api.context import SESSION_COOKIE, Services, find_person, source_of
+from prior_auth.api.uploads import Uploads
 from prior_auth.audit import routes as activity
 from prior_auth.checklists import library
 from prior_auth.checklists import routes as checklists
@@ -55,6 +56,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/api/openapi.json" if chosen.mode == "demo" else None,
     )  # fmt: skip
 
+    uploads = Uploads()
+
+    async def answer(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        try:
+            response = await call_next(request)
+        except Exception as error:
+            # Database errors can quote a patient's row, so only the kind of error is logged.
+            log.error("%s on %s %s", type(error).__name__, request.method, request.url.path)
+            response = JSONResponse({"detail": "Something went wrong. Nothing was saved."}, 500)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
     @app.middleware("http")
     async def guard(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
@@ -72,14 +87,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
             if not who:
                 return JSONResponse({"detail": "Sign in to continue."}, 401)
-        try:
-            response = await call_next(request)
-        except Exception as error:
-            # Database errors can quote a patient's row, so only the kind of error is logged.
-            log.error("%s on %s %s", type(error).__name__, request.method, request.url.path)
-            response = JSONResponse({"detail": "Something went wrong. Nothing was saved."}, 500)
-        response.headers["Cache-Control"] = "no-store"
-        return response
+            with uploads.place(who.id) as room:
+                if not room:
+                    busy = "Other files are still being added. Try again in a moment."
+                    return JSONResponse({"detail": busy}, 503)
+                return await answer(request, call_next)
+        return await answer(request, call_next)
 
     @app.exception_handler(RequestValidationError)
     async def not_valid(request: Request, error: RequestValidationError) -> JSONResponse:
