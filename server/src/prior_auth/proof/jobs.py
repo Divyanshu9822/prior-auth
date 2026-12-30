@@ -1,5 +1,71 @@
 """Finding proof for the open items of a request."""
 
-from prior_auth.worker.desk import Task
+from uuid import UUID, uuid4
 
-TASKS: dict[str, Task] = {}
+from prior_auth.db import Conn
+from prior_auth.proof.asking import INSTRUCTIONS
+from prior_auth.proof.search import search
+from prior_auth.proof.store import Saver, lock_request, looked_in, open_items, pages_of
+from prior_auth.requests.status import move_on
+from prior_auth.worker.desk import Desk, Task
+from prior_auth.worker.queue import Job
+
+
+def _about(job: Job) -> tuple[UUID, UUID, list[UUID] | None]:
+    if not job.request_id or not job.patient_id:
+        raise ValueError("this job names no request")
+    chosen = job.input.get("items")
+    return job.request_id, job.patient_id, [UUID(item) for item in chosen] if chosen else None
+
+
+def find_proof(desk: Desk, job: Job) -> None:
+    request, patient, chosen = _about(job)
+    if not desk.ai:
+        with desk.queue.saving(job) as conn:
+            if lock_request(conn, request):
+                move_on(conn, request)
+            desk.queue.finish(conn, job, "proof_left_to_staff")
+        return
+
+    with desk.queue.reading(job) as conn:
+        items, pages = open_items(conn, request, chosen), pages_of(conn, patient)
+    found = search(desk.ai, items, pages, desk.settings.ai_context) if items and pages else None
+
+    with desk.queue.saving(job) as conn:
+        if not lock_request(conn, request):
+            desk.queue.finish(conn, job, "proof_no_longer_needed")
+            return
+        run = uuid4()
+        if found:
+            conn.execute(
+                """insert into ai_run (id, job_id, attempt, model, instructions_version, seconds, refused_quotes)
+                   values (%s, %s, %s, %s, %s, %s, %s)""",
+                [run, job.id, job.attempt, desk.ai.model, INSTRUCTIONS, found.seconds, found.refused],
+            )  # fmt: skip
+        not_checked = [str(kind) for kind in job.input.get("not_checked", [])]
+        looked = looked_in(pages, not_checked)
+        saver = Saver(conn, request, patient, job.clinic_id, run)
+        still_open = {item.id for item in open_items(conn, request, chosen)}
+        for item in items:
+            if item.id in still_open:
+                facts = found.facts.get(item.name, []) if found else []
+                saver.save(item, facts, looked, gaps=bool(not_checked))
+        move_on(conn, request)
+        desk.queue.finish(conn, job, "proof_searched")
+
+
+def leave_to_staff(conn: Conn, job: Job) -> None:
+    """What an earlier search found stays. Only items with nothing are marked as not checked."""
+    request, _, chosen = _about(job)
+    if not lock_request(conn, request):
+        return
+    conn.execute(
+        """update item_result r set status = 'could_not_check'
+           where request_id = %s and settled_by is null and status = 'missing'
+             and (%s::uuid[] is null or item_id = any (%s))""",
+        [request, chosen, chosen],
+    )
+    move_on(conn, request)
+
+
+TASKS: dict[str, Task] = {"find_proof": Task(find_proof, leave_to_staff)}

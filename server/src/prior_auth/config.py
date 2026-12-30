@@ -4,7 +4,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     ehr_url: str = ""
     ai_url: str = ""
     ai_model: str = "gemma-4-12b"
+    # How many tokens the AI server holds at once. Longer records are read in parts.
+    ai_context: int = Field(8192, ge=4096)
     mail_host: str = "mail"
     mail_port: int = 1025
     mail_from: str = "Prior Authorization <no-reply@prior-auth.example>"
