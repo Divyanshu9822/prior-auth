@@ -27,6 +27,7 @@ from prior_auth.checklists.drafts import (
     treatment_key,
 )
 from prior_auth.db import acting_as
+from prior_auth.policies.changes import undecided
 
 router = APIRouter(tags=["checklists"])
 
@@ -128,7 +129,7 @@ def open_checklist(checklist_id: UUID, shared: Shared, person: SignedIn) -> dict
     """Every version with its rules, newest first. They hold no patient data."""
     with acting_as(shared.pool, person.id) as conn:
         found = conn.execute(
-            """select c.id, c.name, c.payer, c.region, p.code as policy_code, p.title as policy_title
+            """select c.id, c.name, c.payer, c.region, c.order_codes, p.code as policy_code, p.title as policy_title
                from checklist c join policy p on p.id = c.policy_id where c.id = %s""",
             [checklist_id],
         ).fetchone()
@@ -241,6 +242,8 @@ def change_rule(rule_id: UUID, new: ChangedRule, shared: Shared, person: Editor)
 def send_for_review(version_id: UUID, shared: Shared, person: Editor) -> None:
     with changing(shared, person) as conn:
         checklist = open_version(conn, version_id, "draft")
+        if undecided(conn, checklist):
+            raise HTTPException(409, "Accept or reject every suggestion about the policy first.")
         conn.execute("update checklist_version set state = 'in_review' where id = %s", [version_id])
         log(conn, shared, person, "sent_for_review", checklist)
 
