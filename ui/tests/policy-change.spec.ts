@@ -1,4 +1,4 @@
-import { expect, expectAccessible, signIn, test } from "./app";
+import { expect, expectAccessible, signIn, signOut, test } from "./app";
 
 const NAME = "Facet joint denervation";
 
@@ -23,7 +23,7 @@ test("a policy change goes from suggestion to approval", async ({ page }) => {
   await expect(panel.locator("[aria-current=step]")).toHaveText("A second person approves");
   await expect(panel.getByRole("button", { name: "Write your own wording" })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await signIn(page, "Marcus Demo");
   await page.getByRole("link", { name: "Checklists" }).click();
   await page.getByRole("link", { name: NAME }).click();

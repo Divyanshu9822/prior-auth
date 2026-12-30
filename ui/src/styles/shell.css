@@ -100,6 +100,9 @@ body {
   grid-template: 56px minmax(0, 1fr) / 208px minmax(0, 1fr);
   overflow: hidden;
 }
+.shell.collapsed {
+  grid-template-columns: 64px minmax(0, 1fr);
+}
 .side {
   grid-row: 1 / 3;
   padding: 0 12px;
@@ -143,14 +146,28 @@ body {
   color: #fff;
 }
 .side :focus-visible {
-  outline-color: #9dccff;
+  outline: 2px solid #9dccff;
+  outline-offset: -2px;
+}
+@media (min-width: 901px) {
+  .collapsed .brand {
+    padding: 0 9px;
+  }
+  .collapsed .brand span,
+  .collapsed .side a span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 .top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  padding: 0 24px;
+  gap: 12px;
+  padding: 0 12px;
   background: var(--paper);
   border-bottom: 1px solid var(--line);
 }
@@ -171,30 +188,144 @@ body {
 .account {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+  margin-left: auto;
 }
-.who {
-  display: grid;
-  margin-right: 8px;
-  text-align: right;
-  line-height: 18px;
+/* Buttons of the top bar. Without borders, so the search stays the first thing seen. */
+.bar-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--soft);
+  font-weight: 500;
   white-space: nowrap;
+  cursor: pointer;
+}
+.bar-button:hover,
+.bar-button:has(+ .drop:popover-open) {
+  background: var(--quiet-bg);
+  color: var(--ink);
 }
 .working {
+  anchor-name: --working;
   font-variant-numeric: tabular-nums;
 }
-.background {
+.working.busy {
+  padding-inline: 12px;
+  background: var(--action-bg);
+  color: var(--action);
+}
+.working.bad {
+  padding-inline: 12px;
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+.me {
+  position: relative;
+  anchor-name: --me;
+  min-height: 44px;
+  margin-left: 17px;
+  color: var(--ink);
+}
+.me::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  left: -9px;
+  height: 24px;
+  border-left: 1px solid var(--line);
+}
+.me .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--soft);
+}
+.initials {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #dbe7f7;
+  color: var(--action-dark);
+  font-size: 13px;
+  font-weight: 600;
+}
+.my-name {
+  display: grid;
+  text-align: left;
+  line-height: 18px;
+}
+.my-name .small {
+  color: var(--soft);
+  font-weight: 400;
+}
+/* What opens below a button of the top bar. */
+.drop {
   position: fixed;
-  inset: 64px 24px auto auto;
-  width: min(380px, calc(100vw - 32px));
-  max-height: calc(100vh - 96px);
-  padding: 16px;
+  inset: 64px 16px auto auto;
+  margin: 0;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--paper);
   color: inherit;
-  overflow: auto;
   box-shadow: 0 8px 24px rgb(17 38 60 / 16%);
+}
+@supports (position-area: bottom span-left) {
+  .drop {
+    inset: auto;
+    margin-top: 6px;
+    position-area: bottom span-left;
+    position-try-fallbacks: flip-inline;
+  }
+  .background {
+    position-anchor: --working;
+  }
+  .account-menu {
+    position-anchor: --me;
+  }
+}
+.account-menu {
+  width: 264px;
+  padding: 8px;
+}
+.account-menu .about {
+  display: grid;
+  margin-bottom: 8px;
+  padding: 8px 8px 12px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.account-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.account-menu button:hover {
+  background: var(--quiet-bg);
+}
+.background {
+  width: min(380px, calc(100vw - 32px));
+  max-height: calc(100vh - 128px);
+  padding: 16px;
+  overflow: auto;
 }
 .background ul:not([hidden]) {
   display: grid;
@@ -285,8 +416,15 @@ main {
   background: var(--paper);
 }
 @media (max-width: 900px) {
-  .shell {
+  .shell,
+  .shell.collapsed {
     grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .toggle {
+    display: none;
+  }
+  .me .my-name {
+    display: none;
   }
   .side {
     grid-row: auto;

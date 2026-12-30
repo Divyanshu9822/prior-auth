@@ -30,13 +30,13 @@ export function BackgroundWork() {
 
   return (
     <>
-      <button className="btn working" popoverTarget="background">
-        <Icon className={`icon ${look}`} aria-hidden />
-        {text}
+      <button className={`bar-button working ${look}`} popoverTarget="background" title={text}>
+        <Icon className={look === "busy" ? "icon turning" : "icon"} aria-hidden />
+        <span className={look ? undefined : "hidden-label"}>{text}</span>
       </button>
       <div
         id="background"
-        className="background"
+        className="drop background"
         popover="auto"
         ref={panel}
         role="region"
@@ -50,10 +50,10 @@ export function BackgroundWork() {
 }
 
 function buttonFor(patients: number, failed: number, busy: boolean): [string, LucideIcon, string] {
-  if (patients) return [`Working on ${patients}`, LoaderCircle, "turning"];
+  if (patients) return [`Working on ${patients}`, LoaderCircle, "busy"];
   if (failed) return [`${failed} ${failed === 1 ? "needs" : "need"} you`, CircleAlert, "bad"];
-  if (busy) return ["Working", LoaderCircle, "turning"];
-  return ["Nothing running", CircleCheck, "soft"];
+  if (busy) return ["Working", LoaderCircle, "busy"];
+  return ["Nothing running", CircleCheck, ""];
 }
 
 function List({ data, onChoose }: { data: Background; onChoose: () => void }) {
@@ -115,7 +115,7 @@ function List({ data, onChoose }: { data: Background; onChoose: () => void }) {
 /** Brings the lists up to date when a step ends, and says so to someone on another page. */
 function useNews(data: Background) {
   const cache = useQueryClient();
-  const say = useToast();
+  const { sayNext } = useToast();
   const { pathname } = useLocation();
   const before = useRef<Background>(NOTHING);
 
@@ -132,10 +132,10 @@ function useNews(data: Background) {
     );
     const failed = elsewhere.some((one) => one.failed);
     if (elsewhere.length)
-      say(
+      sayNext(
         failed
           ? "A request could not be finished. It needs you."
           : `${elsewhere.length === 1 ? "A request is" : `${elsewhere.length} requests are`} ready for you to look at.`,
       );
-  }, [data, cache, say, pathname]);
+  }, [data, cache, sayNext, pathname]);
 }

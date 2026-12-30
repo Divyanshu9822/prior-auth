@@ -1,4 +1,4 @@
-import { expect, expectAccessible, linkFromEmail, PASSWORD, signIn, test } from "./app";
+import { expect, expectAccessible, linkFromEmail, PASSWORD, signIn, signOut, test } from "./app";
 
 test("role changes need the administrator's password", async ({ page }) => {
   await signIn(page, "Alex Demo");
@@ -33,7 +33,7 @@ test("a new person gets an invite and chooses their own password", async ({ page
   await page.getByRole("button", { name: "Add and send invite" }).click();
   await expect(page.getByText("Noor Example was added and invited.")).toBeVisible();
   const link = await linkFromEmail(page, email);
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await page.goto(link);
   await page.getByLabel("New password").fill("quiet orchard seven bells");

@@ -1,11 +1,4 @@
-import type { Page } from "@playwright/test";
-
-import { expect, expectAccessible, signIn, test } from "./app";
-
-const signOut = async (page: Page) => {
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
-};
+import { expect, expectAccessible, signIn, signOut, test } from "./app";
 
 test("a new treatment goes from draft to use with two people", async ({ page }) => {
   const name = "Facet injections for back pain";

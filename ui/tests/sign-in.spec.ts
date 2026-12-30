@@ -4,14 +4,14 @@ test("sign in, lock, come back to the same page", async ({ page }) => {
   await signIn(page, "Marcus Demo");
   await page.getByRole("link", { name: "Activity log" }).click();
   await expect(page.getByRole("heading", { name: "Activity log" })).toBeVisible();
-  await page.getByRole("button", { name: "Lock" }).click();
+  await page.getByRole("button", { name: "Lock", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Screen locked" })).toBeVisible();
   await expect(page.getByRole("table")).toHaveCount(0);
   await expectAccessible(page);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Unlock" }).click();
   await expect(page.getByRole("heading", { name: "Activity log" })).toBeVisible();
-  await page.getByRole("button", { name: "Lock" }).click();
+  await page.getByRole("button", { name: "Lock", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Screen locked" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
@@ -65,7 +65,7 @@ test("a lock holds when the server cannot be reached", async ({ page, context })
   await other.goto("/work");
   await expect(other.getByRole("table")).toBeVisible();
   await page.route("**/api/session**", (route) => route.fulfill({ status: 500, body: "{}" }));
-  await page.getByRole("button", { name: "Lock" }).click();
+  await page.getByRole("button", { name: "Lock", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Screen locked" })).toBeVisible();
   await expect(other.getByRole("heading", { name: "Screen locked" })).toBeVisible();
   await page.getByRole("button", { name: "Sign in as someone else" }).click();

@@ -1,4 +1,4 @@
-import { expect, expectAccessible, signIn, test } from "./app";
+import { expect, expectAccessible, signIn, signOut, test } from "./app";
 
 test("a specialist sees their own work, most urgent first", async ({ page }) => {
   await signIn(page, "Priya Demo");
@@ -95,7 +95,7 @@ test("signing out leaves the patient's address", async ({ page }) => {
   await signIn(page, "Priya Demo");
   await page.getByRole("table").getByRole("link").first().click();
   await expect(page).toHaveURL(/\/requests\//);
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await expect(page).toHaveURL(/\/sign-in$/);
   await expect(page.getByLabel("Demo notice")).toHaveCount(0);
 });

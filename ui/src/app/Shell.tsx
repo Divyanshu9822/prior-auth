@@ -3,24 +3,26 @@ import {
   ListChecks,
   Inbox,
   LayoutDashboard,
-  Lock,
-  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   ShieldCheck,
   Users,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { NavLink } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import { BackgroundWork } from "../background/BackgroundWork";
-import { hasRole, usePerson, useSession } from "../shared/session";
+import { hasRole, usePerson } from "../shared/session";
 import { useIdleLock } from "../shared/useIdleLock";
-import { ROLES } from "../shared/words";
 import { FindPatient } from "../worklist/FindPatient";
+import { AccountMenu } from "./AccountMenu";
+import { useMenu } from "./useMenu";
 
 export function Shell({ children }: { children: ReactNode }) {
   const person = usePerson();
-  const { leave } = useSession();
+  const { pathname } = useLocation();
+  const { collapsed, toggle } = useMenu();
   useIdleLock();
 
   const staff = hasRole(person, "specialist", "manager");
@@ -48,41 +50,47 @@ export function Shell({ children }: { children: ReactNode }) {
     },
   ].filter((link) => link.show);
 
+  // A patient's request is opened from the work list, so it belongs there.
+  const place = pathname.startsWith("/requests/") ? "/work" : pathname;
+  const Toggle = collapsed ? PanelLeftOpen : PanelLeftClose;
+
   return (
-    <div className="shell">
+    <div className={collapsed ? "shell collapsed" : "shell"}>
       <a className="skip" href="#main">
         Skip to content
       </a>
       <aside className="side">
         <div className="brand">
           <ShieldCheck className="icon" aria-hidden />
-          Prior Authorization
+          <span>Prior Authorization</span>
         </div>
         <nav aria-label="Main">
           {links.map(({ to, text, icon: Icon }) => (
-            <NavLink key={to} to={to}>
+            <Link
+              key={to}
+              to={to}
+              title={collapsed ? text : undefined}
+              aria-current={place === to || place.startsWith(`${to}/`) ? "page" : undefined}
+            >
               <Icon className="icon" aria-hidden />
-              {text}
-            </NavLink>
+              <span>{text}</span>
+            </Link>
           ))}
         </nav>
       </aside>
       <header className="top">
-        {staff ? <FindPatient /> : <span />}
+        <button
+          className="bar-button toggle"
+          aria-label={collapsed ? "Open the menu" : "Collapse the menu"}
+          title={collapsed ? "Open the menu" : "Collapse the menu"}
+          onClick={toggle}
+        >
+          <Toggle className="icon" aria-hidden />
+        </button>
+        {staff && <FindPatient />}
         <div className="account">
           {staff && <BackgroundWork />}
-          <div className="who">
-            <strong>{person.name}</strong>
-            <span className="soft small">{person.roles.map((r) => ROLES[r]).join(", ")}</span>
-          </div>
-          <button className="btn" onClick={() => void leave("lock")}>
-            <Lock className="icon" aria-hidden />
-            Lock
-          </button>
-          <button className="btn" onClick={() => void leave("button")}>
-            <LogOut className="icon" aria-hidden />
-            Sign out
-          </button>
+          <AccountMenu />
         </div>
       </header>
       <main id="main" tabIndex={-1}>
