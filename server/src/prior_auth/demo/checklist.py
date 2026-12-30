@@ -11,8 +11,9 @@ from psycopg import Connection
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
+from prior_auth.checklists.drafts import BY_HAND
+
 BOTOX = "medicare-j15-botox-chronic-migraine"
-POLICY_TEXT = "Medicare's own text is not copied here. Read it at the address above."
 
 
 def add_botox(
@@ -31,8 +32,8 @@ def add_botox(
              (id, policy_id, label, effective_from, content, content_sha256, source_url)
            values (%s, %s, %s, %s, %s, %s, %s)""",
         [
-            policy_version, policy_id, policy["label"], policy["effective_from"], POLICY_TEXT,
-            hashlib.sha256(POLICY_TEXT.encode()).digest(), policy["source_url"],
+            policy_version, policy_id, policy["label"], policy["effective_from"], BY_HAND,
+            hashlib.sha256(BY_HAND.encode()).digest(), policy["source_url"],
         ],
     )  # fmt: skip
     conn.execute(

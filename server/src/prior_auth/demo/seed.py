@@ -19,6 +19,7 @@ from prior_auth.demo.checklist import add_botox
 from prior_auth.demo.patients import PATIENTS, DemoPatient
 from prior_auth.demo.pdf import one_page
 from prior_auth.demo.people import CLINIC, DEMO_PASSWORD, PEOPLE
+from prior_auth.demo.policy_change import add_policy_change
 from prior_auth.demo.records import RECORDS, Page, Record
 from prior_auth.documents.files import DiskFiles, FileStore
 from prior_auth.packages.contents import PAGES, contents
@@ -68,6 +69,12 @@ class DemoClinic:
         ).fetchall()
         for patient in PATIENTS:
             self._add_patient(patient)
+        add_policy_change(
+            self.conn,
+            clinic=self.clinic,
+            written_by=self.staff["Marcus Demo"],
+            approved_by=self.staff["Elena Demo"],
+        )
         self._write_history()
 
     def _day(self, offset: int) -> date:

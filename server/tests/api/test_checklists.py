@@ -60,7 +60,7 @@ def test_new_treatment_from_draft_to_use(signed_in: SignIn) -> None:
 
 def test_change_keeps_the_old_version(signed_in: SignIn) -> None:
     client = signed_in("marcus")
-    (botox,) = client.get("/api/checklists").json()
+    botox = client.get("/api/checklists").json()[0]
     before = newest(client, botox["id"])
     policy = {**NEW["policy"], "label": "8"}  # type: ignore[dict-item]
     path = f"/api/checklists/{botox['id']}/drafts"

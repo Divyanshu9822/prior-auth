@@ -30,8 +30,9 @@ def ids(conn: psycopg.Connection[Any]) -> dict[str, str]:
         found[row["name"]] = str(row["id"])
         found[f"{row['name']}_request"] = str(row["request"])
         found["other_clinic" if row["name"] == "otto" else "clinic"] = str(row["clinic_id"])
-    version = conn.execute("select id, checklist_id from checklist_version").fetchone()
-    policy = conn.execute("select id from policy_version").fetchone()
+    version = conn.execute("""select v.id, v.checklist_id from checklist_version v join checklist c on c.id = v.checklist_id
+           where c.treatment = 'botox_chronic_migraine'""").fetchone()
+    policy = conn.execute("select id from policy_version where label = '7'").fetchone()
     assert version
     assert policy
     found |= {
