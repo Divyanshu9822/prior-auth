@@ -31,7 +31,7 @@ export function PackageTab({ data, send, onTab }: Props) {
 
   if (!built && !ready)
     return (
-      <div className="page-body">
+      <div className="page-body narrow">
         <div className="panel stack">
           <h2>The package is not ready</h2>
           <p className="soft">
@@ -59,7 +59,7 @@ export function PackageTab({ data, send, onTab }: Props) {
   );
   if (!built)
     return (
-      <div className="page-body">
+      <div className="page-body narrow">
         <div className="panel stack">
           <h2>Ready to build the package</h2>
           <p className="soft">
@@ -125,7 +125,7 @@ export function PackageTab({ data, send, onTab }: Props) {
               </li>
             ))}
           </ul>
-          <p className="soft small">
+          <p className="soft small built">
             Built by {built.built_by}, {showTime(built.built_at)}
           </p>
         </div>

@@ -18,7 +18,7 @@ export function Starting({ data, send }: Props) {
   const step = useStep(data.request.id);
   if (data.request.status === "new") return <ConfirmNeeded data={data} send={send} />;
   return (
-    <div className="page-body">
+    <div className="page-body narrow">
       <div className="panel stack" role="status">
         <h2 className="with-icon">
           <LoaderCircle className="icon turning" aria-hidden />
@@ -47,7 +47,7 @@ function ConfirmNeeded({ data, send }: Props) {
   const problem = yes.problem ?? no.problem;
 
   return (
-    <div className="page-body">
+    <div className="page-body narrow">
       <form className="panel stack" onSubmit={(event) => void yes.submit(event)}>
         <h2>Is {payer} the insurance for this treatment?</h2>
         <p className="soft">

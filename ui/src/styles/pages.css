@@ -33,10 +33,17 @@
 }
 .tick {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
-  min-height: 24px;
+  padding-block: 2px;
   cursor: pointer;
+}
+.field > .tick {
+  font-weight: 400;
+}
+.tick input {
+  flex: none;
+  margin-top: 1px;
 }
 .when {
   white-space: nowrap;
@@ -45,7 +52,7 @@
   min-width: 960px;
 }
 .worklist .next {
-  min-width: 142px;
+  min-width: 144px;
 }
 .worklist select {
   width: 128px;
@@ -65,7 +72,7 @@
   }
 }
 .log table {
-  min-width: 720px;
+  min-width: 760px;
 }
 .people table {
   min-width: 960px;
@@ -86,8 +93,8 @@
   font-weight: 600;
 }
 .flag .icon {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
 }
 .empty {
   padding: 48px 24px;
@@ -147,7 +154,7 @@
 }
 .pair {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 16px;
   align-items: start;
 }
@@ -158,7 +165,11 @@
   width: fit-content;
 }
 .stack > .page-head {
+  align-items: center;
   margin-bottom: 0;
+}
+.page-body > .page-head {
+  align-items: flex-start;
 }
 .checklists table,
 .rules table {
@@ -175,11 +186,12 @@
   padding: 16px;
 }
 .library-item .page-head {
+  align-items: center;
   margin-bottom: 0;
 }
 .figures {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 16px;
 }
 .figures a {
@@ -197,11 +209,12 @@
   display: block;
   font-size: 28px;
   line-height: 36px;
+  letter-spacing: -0.02em;
   font-weight: 600;
 }
 .cols {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
   gap: 24px;
   align-items: start;
 }
@@ -225,7 +238,7 @@
   width: 12px;
   height: 12px;
   margin-right: 8px;
-  border-radius: 2px;
+  border-radius: 4px;
   vertical-align: -1px;
 }
 .key .approved::before {
@@ -280,7 +293,7 @@
   font-weight: 600;
 }
 .settings input[type="number"] {
-  max-width: 120px;
+  max-width: 128px;
 }
 
 .steps {
@@ -329,7 +342,56 @@
   margin: 0;
   color: var(--soft);
   font-size: 13px;
+  line-height: 18px;
   font-weight: 500;
+}
+.with-aside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 24px;
+  align-items: start;
+}
+/* The controls above the side column share its edges. */
+.over-aside {
+  flex: none;
+  width: 320px;
+}
+.over-aside .field {
+  flex: 1;
+}
+.with-aside .cols {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+}
+.with-aside .rules table {
+  min-width: 0;
+}
+.with-aside aside .actions {
+  align-items: end;
+}
+.with-aside aside .field:has(input) {
+  flex: 1 1 128px;
+}
+.pairs {
+  display: grid;
+  gap: 8px;
+}
+.pairs div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.pairs dt {
+  color: var(--soft);
+}
+.pairs dd {
+  margin: 0;
+  font-weight: 500;
+  text-align: right;
+}
+@media (max-width: 1000px) {
+  .with-aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .codes {
   display: grid;

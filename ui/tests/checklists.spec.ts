@@ -31,7 +31,8 @@ test("a new treatment goes from draft to use with two people", async ({ page }) 
   await page.getByRole("button", { name: "Change time limits" }).click();
   await page.getByLabel("Days an approval lasts").fill("90");
   await page.getByRole("button", { name: "Save time limits" }).click();
-  await expect(page.getByText(/an approval lasts 90 days/)).toBeVisible();
+  const details = page.getByRole("region", { name: "Version details" });
+  await expect(details).toContainText("Approval lasts90 days");
   await page.getByRole("button", { name: "Send for approval" }).click();
   await expect(page.getByText("Waiting for a manager to approve it.")).toBeVisible();
   await signOut(page);
@@ -44,7 +45,7 @@ test("a new treatment goes from draft to use with two people", async ({ page }) 
   });
   await page.getByRole("button", { name: "Approve version 1" }).click();
   await page.getByRole("button", { name: "Approve", exact: true }).click();
-  await expect(page.getByText(/approved by Marcus Demo/)).toBeVisible();
+  await expect(details).toContainText("Approved byMarcus Demo");
   await expect(page.getByRole("button", { name: "Add a rule" })).toHaveCount(0);
   expect(calls).toEqual(["approve"]);
 });

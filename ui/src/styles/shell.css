@@ -34,15 +34,15 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 32px;
+  padding: 4px 32px;
   white-space: nowrap;
 }
 .demo-strip li:first-child {
   font-weight: 600;
 }
 .demo-strip li .icon {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
 }
 .demo-strip:hover .track,
 .demo-strip.paused .track {
@@ -60,8 +60,8 @@ body {
   cursor: pointer;
 }
 .demo-strip button .icon {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 .demo-strip :focus-visible {
   outline-color: #fff;
@@ -118,13 +118,13 @@ body {
   font-weight: 600;
 }
 .brand .icon {
-  width: 22px;
-  height: 22px;
-  color: #8fc1f5;
+  width: 24px;
+  height: 24px;
+  color: var(--nav-icon);
 }
 .side nav {
   display: grid;
-  gap: 2px;
+  gap: 4px;
   margin-top: 8px;
 }
 .side a {
@@ -138,20 +138,20 @@ body {
   text-decoration: none;
 }
 .side a:hover {
-  background: #1c3855;
+  background: var(--nav-hover);
   color: #fff;
 }
 .side a[aria-current] {
-  background: #27486b;
+  background: var(--nav-open);
   color: #fff;
 }
 .side :focus-visible {
-  outline: 2px solid #9dccff;
+  outline: 2px solid var(--nav-focus);
   outline-offset: -2px;
 }
 @media (min-width: 901px) {
   .collapsed .brand {
-    padding: 0 9px;
+    padding: 0 8px;
   }
   .collapsed .brand span,
   .collapsed .side a span {
@@ -177,11 +177,11 @@ body {
 }
 .find input {
   width: 100%;
-  padding-left: 36px;
+  padding-left: 40px;
 }
 .find .icon {
   position: absolute;
-  left: 10px;
+  left: 12px;
   top: 9px;
   color: var(--soft);
 }
@@ -230,15 +230,15 @@ body {
 .me {
   position: relative;
   anchor-name: --me;
-  min-height: 44px;
-  margin-left: 17px;
+  min-height: 40px;
+  margin-left: 16px;
   color: var(--ink);
 }
 .me::before {
   content: "";
   position: absolute;
-  top: 10px;
-  left: -9px;
+  top: 8px;
+  left: -8px;
   height: 24px;
   border-left: 1px solid var(--line);
 }
@@ -254,15 +254,15 @@ body {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: #dbe7f7;
+  background: var(--person);
   color: var(--action-dark);
   font-size: 13px;
+  line-height: 18px;
   font-weight: 600;
 }
 .my-name {
   display: grid;
   text-align: left;
-  line-height: 18px;
 }
 .my-name .small {
   color: var(--soft);
@@ -282,7 +282,7 @@ body {
 @supports (position-area: bottom span-left) {
   .drop {
     inset: auto;
-    margin-top: 6px;
+    margin-top: 8px;
     position-area: bottom span-left;
     position-try-fallbacks: flip-inline;
   }
@@ -294,7 +294,7 @@ body {
   }
 }
 .account-menu {
-  width: 264px;
+  width: 280px;
   padding: 8px;
 }
 .account-menu .about {
@@ -322,7 +322,7 @@ body {
   background: var(--quiet-bg);
 }
 .background {
-  width: min(380px, calc(100vw - 32px));
+  width: min(400px, calc(100vw - 32px));
   max-height: calc(100vh - 128px);
   padding: 16px;
   overflow: auto;
@@ -344,8 +344,8 @@ body {
   margin-top: 4px;
 }
 .step .icon {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 /* Labels for screen readers are placed absolutely. Each part that scrolls holds its own. */
 main,
@@ -369,7 +369,7 @@ main {
 .page-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px 24px;
   margin-bottom: 16px;
@@ -391,7 +391,7 @@ main {
   align-content: start;
   justify-items: center;
   gap: 24px;
-  padding: 64px 16px 48px;
+  padding: 48px 16px;
 }
 .gate-brand {
   display: flex;
@@ -450,7 +450,7 @@ main {
     flex: 1 1 100%;
   }
   .page-body {
-    padding: 16px 16px 40px;
+    padding: 16px 16px 48px;
   }
   .gate {
     padding-top: 24px;

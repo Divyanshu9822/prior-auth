@@ -70,7 +70,7 @@ export function ChecklistPage() {
             {data.payer}, {data.region}. Policy {data.policy_code}, {data.policy_title}.
           </p>
         </div>
-        <div className="actions">
+        <div className="actions over-aside">
           <div className="field">
             <label htmlFor="version">Version</label>
             <select
@@ -93,27 +93,33 @@ export function ChecklistPage() {
         </div>
       </div>
       {policy.error && <Notice tone="bad">{messageOf(policy.error)}</Notice>}
-      {policy.data && (
-        <PolicyChangePanel
-          checklist={id}
-          change={policy.data}
-          rules={newest.rules}
-          onChanged={draftChanged}
-        />
-      )}
-      <Facts version={version} />
-      <VersionActions key={version.id} version={version} onChanged={changed} />
-      <RuleTable
-        version={version}
-        canWrite={canWrite && version.state === "draft"}
-        onChanged={changed}
-      />
-      <OrderCodes
-        checklist={id}
-        codes={data.order_codes}
-        canChange={hasRole(person, "manager")}
-        onChanged={changed}
-      />
+      <div className="with-aside">
+        <div className="stack">
+          {policy.data && (
+            <PolicyChangePanel
+              checklist={id}
+              change={policy.data}
+              rules={newest.rules}
+              onChanged={draftChanged}
+            />
+          )}
+          <VersionActions key={version.id} version={version} onChanged={changed} />
+          <RuleTable
+            version={version}
+            canWrite={canWrite && version.state === "draft"}
+            onChanged={changed}
+          />
+        </div>
+        <aside className="stack" aria-label="About this checklist">
+          <OrderCodes
+            checklist={id}
+            codes={data.order_codes}
+            canChange={hasRole(person, "manager")}
+            onChanged={changed}
+          />
+          <Facts version={version} />
+        </aside>
+      </div>
       {starting && <StartDraft onSave={startDraft} onClose={() => setStarting(false)} />}
     </div>
   );
@@ -146,15 +152,27 @@ function StartDraft({
   );
 }
 
+const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
+
 function Facts({ version }: { version: ChecklistVersion }) {
+  const facts = [
+    ["Payer decides within", days(version.answer_days)],
+    ["Approval lasts", days(version.approval_days)],
+    ["Started by", version.written_by],
+    ["Approved by", version.approved_by],
+    ["In use from", version.effective_from && showDay(version.effective_from)],
+  ].filter(([, value]) => value);
   return (
-    <p className="soft">
-      The payer has {version.answer_days} days to decide, and an approval lasts{" "}
-      {version.approval_days} days. Started by {version.written_by}
-      {version.approved_by &&
-        version.effective_from &&
-        `, approved by ${version.approved_by}, in use from ${showDay(version.effective_from)}`}
-      .
-    </p>
+    <section className="panel stack" aria-label="Version details">
+      <h2>Version {version.number}</h2>
+      <dl className="pairs">
+        {facts.map(([name, value]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }

@@ -35,7 +35,7 @@ export function DecisionTab({ data, send, onTab }: Props) {
   const refused = request.status === "not_approved" || request.status === "rejected";
 
   return (
-    <div className="page-body">
+    <div className="page-body narrow">
       <div className="stack">
         {next_id && (
           <Notice tone="info">
