@@ -7,13 +7,15 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import quote, unquote, urlencode, urljoin, urlsplit
 
-from prior_auth.web import NoAnswer, fetch, fetch_json
+from prior_auth.web import NoAnswer, fetch, read_json
 
 type Row = dict[str, Any]
 
 MOST_PAGES = 50
 LARGEST_PAGE = 20_000_000
 LARGEST_FILE = 25_000_000
+# For all searches of one job together, because the rows stay in memory until they are saved.
+MOST_BYTES = 60_000_000
 SECONDS = 30
 WAITS = (1.0, 3.0)
 # A slow EHR must not hold a job so long that another worker takes it over.
@@ -59,6 +61,7 @@ class Fhir:
     ) -> None:
         self.base, self.token, self.waits = base.rstrip("/"), token, waits
         self.until = time.monotonic() + MOST_SECONDS
+        self.room = MOST_BYTES
 
     @property
     def out_of_time(self) -> bool:
@@ -95,14 +98,19 @@ class Fhir:
 
     def _get(self, url: str) -> Row:
         full = self.inside(url)
-        answer = self._patiently(
-            lambda: fetch_json(
+        if self.room <= 0:
+            raise NoAnswer("too much for one time", 0)
+        most = min(LARGEST_PAGE, self.room)
+        content, _ = self._patiently(
+            lambda: fetch(
                 full,
-                most=LARGEST_PAGE,
+                most=most,
                 seconds=SECONDS,
                 headers=self._headers("application/fhir+json"),
             )
         )
+        self.room -= len(content)
+        answer = read_json(content)
         if not isinstance(answer, dict):
             raise NoAnswer("not a FHIR record", 0)
         return answer

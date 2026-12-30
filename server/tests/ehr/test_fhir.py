@@ -71,6 +71,17 @@ def test_nothing_outside_the_ehr_is_opened(ehr: FakeEhr, url: str) -> None:
     assert not ehr.asked
 
 
+def test_one_job_never_holds_too_much(ehr: FakeEhr) -> None:
+    fhir = Fhir(ehr.url)
+    fhir.room = 500
+    found = fhir.search("Condition", {}, "nora")
+    assert not found.complete
+    fhir.room = 0
+    asked = len(ehr.asked)
+    assert fhir.search("Observation", {}, "nora") == Found([], False)
+    assert len(ehr.asked) == asked
+
+
 def test_a_next_page_that_loops_ends(ehr: FakeEhr, monkeypatch: Any) -> None:
     loop = {
         "resourceType": "Bundle",
