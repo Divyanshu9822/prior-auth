@@ -259,6 +259,8 @@ export interface Doc {
   pages: number;
   /** Pages that do not name this patient. */
   covered: number[];
+  /** Pages read from a picture, whose words a person has to compare with it. */
+  scanned: number[];
 }
 
 export type Method = "portal" | "fax" | "mail" | "esmd";

@@ -49,6 +49,11 @@ export function reasonFor(item: Item, documents: Doc[]): string {
       : "The record was not searched for this";
   if (pages.length > 0 && pages.every((doc) => doc?.signed !== "yes"))
     return "The note is not signed";
+  if (
+    item.proofs.length > 0 &&
+    item.proofs.every((proof, n) => pages[n]?.scanned.includes(proof.page ?? 0))
+  )
+    return "Read from a scan, so compare the words with the picture";
   if (pages.length > 1) return "The pages do not agree";
   if (documents.some((doc) => doc.usable === "wrong_patient"))
     return "One of the pages may belong to someone else";

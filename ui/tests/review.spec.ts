@@ -134,7 +134,7 @@ test("a new note answers the question for the doctor", async ({ page }) => {
   await open(page, "Priya Demo", "Susan Trial");
   await page.getByRole("button", { name: /^Effect on daily life/ }).click();
   await page.getByRole("button", { name: "Check for new notes" }).click();
-  await expect(page.getByText(/^Checking the record/)).toBeVisible();
+  await expect(page.getByText(/You can leave this page\.$/)).toBeVisible();
   await expect(page.locator("mark")).toContainText("HIT-6 score measured today is 64", {
     timeout: 30_000,
   });

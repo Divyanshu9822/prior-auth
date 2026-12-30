@@ -49,7 +49,8 @@ order by c.position
 DOCUMENTS = """
 select d.id, d.title, d.written_on, d.author, d.signed, d.usable, d.source,
   (select count(*) from document_page p where p.document_id = d.id) as pages,
-  array(select p.number from document_page p where p.document_id = d.id and not p.cleared order by 1) as covered
+  array(select p.number from document_page p where p.document_id = d.id and not p.cleared order by 1) as covered,
+  array(select p.number from document_page p where p.document_id = d.id and p.handwritten order by 1) as scanned
 from document d where d.patient_id = %s
 order by d.written_on desc nulls last, d.added_at desc
 """

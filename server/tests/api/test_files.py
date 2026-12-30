@@ -70,6 +70,8 @@ def test_a_file_about_this_patient_becomes_proof(mary: Desk, reader: Reader) -> 
     assert newest(mary.client, mary, document)["usable"] == "yes"
     page = f"{mary.path}/documents/{document}/pages/1"
     assert mary.client.get(page).json()["has_picture"]
+    listed = mary.client.get(mary.path).json()["documents"]
+    assert next(d["scanned"] for d in listed if d["id"] == document) == []
     picture = mary.client.get(f"{page}/picture")
     assert picture.headers["content-type"] == "image/jpeg"
     assert Image.open(io.BytesIO(picture.content)).size[0] > 500
