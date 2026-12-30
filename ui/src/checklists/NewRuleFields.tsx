@@ -7,7 +7,12 @@ export function NewRuleFields({ prefix = "" }: { prefix?: string }) {
   return (
     <>
       <div className="pair">
-        <Field name={`${prefix}title`} label="Topic" maxLength={80} help="Leave the target out" />
+        <Field
+          name={`${prefix}title`}
+          label="Topic"
+          maxLength={80}
+          help='Name the topic without the number, such as "Headache days a month"'
+        />
         <Field name={`${prefix}section`} label="Group" maxLength={80} />
       </div>
       <div className="field">

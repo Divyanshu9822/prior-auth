@@ -70,7 +70,7 @@ function Tabs({ request, tab, onTab }: TabsProps) {
   const person = usePerson();
   const next: Partial<Record<WorkItem["status"], [Tab, string]>> = {
     ready: ["package", "Build and send"],
-    sent: ["decision", "Record the answer"],
+    sent: ["decision", "Record the decision"],
     not_approved: ["decision", "See the reason"],
     rejected: ["decision", "See the reason"],
   };

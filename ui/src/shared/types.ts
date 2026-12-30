@@ -318,7 +318,7 @@ export interface OpenRequest {
     recorded_by: string;
   } | null;
   decision: Decision | null;
-  /** The answer to the try before this one. */
+  /** The decision on the submission before this one. */
   previous: (Decision & { id: string }) | null;
   next_id: string | null;
 }

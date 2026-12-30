@@ -149,7 +149,7 @@ function StartDraft({
 function Facts({ version }: { version: ChecklistVersion }) {
   return (
     <p className="soft">
-      The payer has {version.answer_days} days to answer, and an approval lasts{" "}
+      The payer has {version.answer_days} days to decide, and an approval lasts{" "}
       {version.approval_days} days. Started by {version.written_by}
       {version.approved_by &&
         version.effective_from &&

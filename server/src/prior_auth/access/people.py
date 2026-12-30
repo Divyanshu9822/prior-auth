@@ -53,7 +53,7 @@ def changing(shared: Services, admin: Person, password: str) -> Iterator[Conn]:
         with confirmed(shared, admin, password) as conn:
             yield conn
     except WrongPassword:
-        raise HTTPException(422, "That password is not right. Nothing was changed.") from None
+        raise HTTPException(422, "That password is incorrect. Nothing was changed.") from None
     except CheckViolation:
         raise HTTPException(
             422, "A System Administrator cannot have another role. Nothing was changed."

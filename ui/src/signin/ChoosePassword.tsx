@@ -15,7 +15,7 @@ export function ChoosePassword() {
   const [again, setAgain] = useState("");
   const [done, setDone] = useState(false);
   const { busy, problem, submit } = useSubmit(async () => {
-    if (password !== again) throw new ApiError(0, "The two passwords are not the same.");
+    if (password !== again) throw new ApiError(0, "The passwords don't match. Type them again.");
     await api("POST", "/password", { token, password });
     setDone(true);
   });
@@ -33,7 +33,7 @@ export function ChoosePassword() {
     );
   if (!token)
     return (
-      <Gate title="This link is not complete">
+      <Gate title="This link is incomplete">
         <p>Open the link from the email again, or ask for a new one.</p>
         <Link to="/forgot-password">Ask for a new link</Link>
       </Gate>
@@ -60,7 +60,7 @@ export function ChoosePassword() {
           </p>
         </div>
         <div className="field">
-          <label htmlFor="again">Type it again</label>
+          <label htmlFor="again">Confirm new password</label>
           <input
             id="again"
             type="password"

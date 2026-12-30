@@ -61,7 +61,7 @@ export function StartRequest({ onClose }: { onClose: () => void }) {
       </div>
       <div className="pair">
         <div className="field">
-          <label htmlFor="round">Round</label>
+          <label htmlFor="round">First or repeat treatment</label>
           <select id="round" name="round">
             <option value="first">First treatment</option>
             <option value="repeat">Repeat treatment</option>

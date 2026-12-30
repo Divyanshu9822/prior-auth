@@ -25,7 +25,7 @@ test("a manager gives a request to someone else", async ({ page }) => {
   await signIn(page, "Marcus Demo");
   await page.getByRole("link", { name: "Work list" }).click();
   await page.getByRole("button", { name: /^All/ }).click();
-  const owner = page.getByLabel("Owner of James Demo");
+  const owner = page.getByLabel("Assigned to, for James Demo");
   await owner.selectOption({ label: "Priya Demo" });
   await expect(page.getByText("James Demo is now assigned to Priya Demo.")).toBeVisible();
   await expect(owner.locator("option:checked")).toHaveText("Priya Demo");

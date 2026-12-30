@@ -23,7 +23,7 @@ const BADGES: Record<Status, Badge> = {
   needs_review: ["In review", "info", CircleDashed],
   waiting_for_doctor: ["Waiting for doctor", "quiet", Clock],
   ready: ["Ready to send", "good", CircleCheck],
-  sent: ["Waiting for an answer", "quiet", Clock],
+  sent: ["Waiting for decision", "quiet", Clock],
   approved: ["Approved", "good", CircleCheck],
   partly_approved: ["Partly approved", "warn", CircleAlert],
   not_approved: ["Not approved", "bad", CircleX],
@@ -44,7 +44,7 @@ const BEFORE_SENDING: Status[] = [
   "rejected",
 ];
 
-/** The last day that still leaves the payer its full time to answer before the treatment. */
+/** The last day that still leaves the payer its full time to decide before the treatment. */
 export function sendBy(r: WorkItem): string | null {
   return r.planned_on && r.answer_days !== null && BEFORE_SENDING.includes(r.status)
     ? plusDays(r.planned_on, -r.answer_days)
@@ -78,24 +78,24 @@ export function nextStep(r: WorkItem, today: string): [step: string, why: string
     case "new":
       return ["Check the insurance", `The EHR does not clearly show ${payerOf(r)}`];
     case "searching":
-      return ["Nothing yet", "You are told when it is done"];
+      return ["Search in progress", "You'll get a message when it's done"];
     case "closed":
-      return ["Nothing to do", "This request is closed"];
+      return ["No action needed", "This request is closed"];
     case "ready":
       return ["Build and send the package", "Every item is confirmed"];
     case "sent": {
       const due = plusDays(r.sent_on ?? today, r.answer_days ?? 0);
       return [
-        `Record the answer from ${payerOf(r)}`,
+        `Record the decision from ${payerOf(r)}`,
         `Due ${showDay(due)}, ${fromToday(today, due)}`,
       ];
     }
     case "approved":
     case "partly_approved":
-      return ["Nothing to do", `Valid until ${valid}`];
+      return ["No action needed", `Valid until ${valid}`];
     case "not_approved":
     case "rejected":
-      return ["Fix the reason and send again", `The reason came from ${payerOf(r)}`];
+      return ["Fix and resubmit", `See the reason from ${payerOf(r)}`];
     case "waiting_for_doctor":
       return [
         r.remind ? "Remind the doctor" : "Wait for the doctor's note",

@@ -103,7 +103,11 @@ function Outcome({ change }: { change: PolicyChange }) {
   if (change.state === "approved")
     return <Notice tone="good">The approved checklist was checked against this policy.</Notice>;
   if (change.state === "in_review")
-    return <Notice tone="info">The new version waits for a manager who wrote none of it.</Notice>;
+    return (
+      <Notice tone="info">
+        The new version is waiting for a manager who did not write any of it.
+      </Notice>
+    );
   if (change.state === "rejected")
     return (
       <Notice tone="info">
@@ -146,7 +150,7 @@ function StillRight({ checklist, change, onChanged }: Omit<Props, "rules">) {
     <form onSubmit={(event) => void submit(event)}>
       {problem && <Notice tone="bad">{problem}</Notice>}
       <button className="btn" disabled={busy}>
-        The other rules are still right
+        Confirm the other rules
       </button>
     </form>
   );

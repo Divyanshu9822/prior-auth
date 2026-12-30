@@ -58,7 +58,7 @@ function ConfirmNeeded({ data, send }: Props) {
         {specialist ? (
           <>
             <div className="field">
-              <label htmlFor="round">Round</label>
+              <label htmlFor="round">First or repeat treatment</label>
               <select id="round" name="round" defaultValue={request.round}>
                 <option value="first">First treatment</option>
                 <option value="repeat">Repeat treatment</option>
@@ -66,7 +66,7 @@ function ConfirmNeeded({ data, send }: Props) {
             </div>
             <div className="actions">
               <button className="btn main" disabled={yes.busy || no.busy}>
-                Yes, approval is needed
+                Start the request
               </button>
               <button
                 className="btn"
@@ -74,7 +74,7 @@ function ConfirmNeeded({ data, send }: Props) {
                 disabled={yes.busy || no.busy}
                 onClick={(event) => void no.submit(event)}
               >
-                No, close the request
+                Close the request
               </button>
             </div>
           </>

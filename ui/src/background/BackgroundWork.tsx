@@ -53,7 +53,7 @@ function buttonFor(patients: number, failed: number, busy: boolean): [string, Lu
   if (patients) return [`Working on ${patients}`, LoaderCircle, "busy"];
   if (failed) return [`${failed} ${failed === 1 ? "needs" : "need"} you`, CircleAlert, "bad"];
   if (busy) return ["Working", LoaderCircle, "busy"];
-  return ["Nothing running", CircleCheck, ""];
+  return ["No background work", CircleCheck, ""];
 }
 
 function List({ data, onChoose }: { data: Background; onChoose: () => void }) {
@@ -75,7 +75,9 @@ function List({ data, onChoose }: { data: Background; onChoose: () => void }) {
     <>
       <h2>Background work</h2>
       <p className="soft small">
-        {nothing ? "Nothing is running." : "It carries on when you leave the page or sign out."}
+        {nothing
+          ? "No work is running right now."
+          : "It carries on when you leave the page or sign out."}
       </p>
       <ul hidden={nothing}>
         {data.running.map((one) => (
@@ -102,7 +104,7 @@ function List({ data, onChoose }: { data: Background; onChoose: () => void }) {
               <div className="soft small">
                 {one.failed
                   ? "Could not finish. Search again, or add the proof yourself."
-                  : "Done, ready for you to look at"}
+                  : "Done, ready to review"}
               </div>
             </div>
           </li>
@@ -134,8 +136,8 @@ function useNews(data: Background) {
     if (elsewhere.length)
       sayNext(
         failed
-          ? "A request could not be finished. It needs you."
-          : `${elsewhere.length === 1 ? "A request is" : `${elsewhere.length} requests are`} ready for you to look at.`,
+          ? "A request could not be finished. Open it to continue."
+          : `${elsewhere.length === 1 ? "A request is" : `${elsewhere.length} requests are`} ready to review.`,
       );
   }, [data, cache, sayNext, pathname]);
 }

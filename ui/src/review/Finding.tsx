@@ -87,7 +87,7 @@ export function Finding(props: Props) {
         )}
         {!isDone(item) && data.previous?.reasons && (
           <Notice tone="info">
-            Look at this again. The answer on {showDay(data.previous.decided_on)} said:{" "}
+            Look at this again. The decision on {showDay(data.previous.decided_on)} said:{" "}
             {data.previous.reasons}
           </Notice>
         )}
@@ -260,7 +260,7 @@ function Actions({
             </button>
           </>
         ) : (
-          <span className="soft">Nothing to do for this item.</span>
+          <span className="soft">No action needed for this item.</span>
         )
       ) : isWaiting(item) ? (
         <>
@@ -271,7 +271,7 @@ function Actions({
           )}
           {own}
           <button className="btn" disabled={busy} onClick={(e) => void cannot.submit(e)}>
-            Doctor cannot confirm
+            Record that the doctor cannot confirm
           </button>
         </>
       ) : item.status === "found" ? (
@@ -281,7 +281,7 @@ function Actions({
             Confirm
           </button>
           <button className="btn" onClick={() => onForm("wrong")}>
-            Not right
+            Reject finding
           </button>
           {ask}
           {skip}

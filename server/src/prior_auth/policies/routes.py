@@ -124,7 +124,7 @@ def policy_change(checklist_id: UUID, shared: Shared, person: SignedIn) -> dict[
 def still_open(conn: Conn, checklist: UUID, policy_version: UUID) -> PolicyChange:
     change = newest_change(conn, checklist)
     if not change or change.after.id != policy_version or change.state in ("approved", "in_review"):
-        raise HTTPException(409, "This policy change moved on. Refresh to see it.")
+        raise HTTPException(409, "Someone already updated this policy change. Refresh to see it.")
     return change
 
 

@@ -180,7 +180,7 @@ def start_draft(
             log(conn, shared, person, "draft_started", checklist_id)
     except UniqueViolation:
         raise HTTPException(
-            409, "There is already an open draft, or this policy is known."
+            409, "Finish the open draft first, or enter a policy version that is not listed yet."
         ) from None
     return {"id": draft}
 

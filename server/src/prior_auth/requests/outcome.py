@@ -71,7 +71,9 @@ def step(
                 request_id=request_id, patient_id=row["patient_id"],
             )  # fmt: skip
     except RestrictViolation:
-        raise HTTPException(409, "This step does not come next for this request.") from None
+        raise HTTPException(
+            409, "This step is not available for this request now. Refresh to see it."
+        ) from None
 
 
 def move(conn: Conn, request_id: UUID, status: str) -> None:

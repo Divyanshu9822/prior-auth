@@ -160,7 +160,7 @@ def _request(r: dict[str, Any]) -> list[Any]:
         ("Clinic", r["clinic"]),
         ("Payer", f"{r['payer']}, region {r['region']}"),
         ("Treatment", f"{r['treatment']}, {'repeat' if r['round'] == 'repeat' else 'first'}"),
-        ("Planned date", day(r["planned_on"])),
+        ("Treatment date", day(r["planned_on"])),
         ("Request type", "Resubmission" if r["is_retry"] else "Initial"),
         ("Policy", f"{r['policy']}, clinic checklist version {r['checklist']}"),
     ]

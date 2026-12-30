@@ -61,9 +61,9 @@ export function PackageTab({ data, send, onTab }: Props) {
     return (
       <div className="page-body">
         <div className="panel stack">
-          <h2>Every item is confirmed</h2>
+          <h2>Ready to build the package</h2>
           <p className="soft">
-            The package is one PDF: the request details, an index that shows where each answer is,
+            The package is one PDF: the request details, an index that shows where each proof is,
             and only the pages that prove them.
           </p>
           {build.problem && <Notice tone="bad">{build.problem}</Notice>}
@@ -172,7 +172,7 @@ function SendForm({ data, send, onTab }: Props) {
       <div>
         <h2>After you send it</h2>
         <p className="soft">
-          You send the package yourself. Record it here so the answer is tracked.
+          You send the package yourself. Record it here so the decision is tracked.
         </p>
       </div>
       {problem && <Notice tone="bad">{problem}</Notice>}
@@ -187,7 +187,7 @@ function SendForm({ data, send, onTab }: Props) {
       </div>
       <Field name="sent_on" label="Sent on" type="date" max={today} defaultValue={today} />
       <label className="tick">
-        <input type="checkbox" name="expedited" />I asked for a faster (expedited) answer
+        <input type="checkbox" name="expedited" />I asked for an expedited (faster) decision
       </label>
       <div>
         <button className="btn main" disabled={busy}>

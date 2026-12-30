@@ -282,6 +282,8 @@ def reviewing(shared: Services, person: Person, request_id: UUID, seen: int) -> 
             move_on(conn, request_id)
             review.write_notes()
     except RestrictViolation:
-        raise HTTPException(409, "This item cannot be changed that way.") from None
+        raise HTTPException(
+            409, "This change is not available for this item now. Refresh to see it."
+        ) from None
     except UniqueViolation:
         raise HTTPException(409, "A question about this item is already waiting.") from None

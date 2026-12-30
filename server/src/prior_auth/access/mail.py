@@ -11,8 +11,16 @@ from prior_auth.config import Settings
 log = logging.getLogger(__name__)
 
 WORDS = {
-    "invite": ("Choose your password", "An account was created for you.", "24 hours"),
-    "reset": ("Reset your password", "Someone asked to reset your password.", "30 minutes"),
+    "invite": (
+        "Set up your Prior Authorization account",
+        "Your clinic created a Prior Authorization account for you.",
+        "24 hours",
+    ),
+    "reset": (
+        "Reset your Prior Authorization password",
+        "We received a request to reset your Prior Authorization password.",
+        "30 minutes",
+    ),
 }
 
 

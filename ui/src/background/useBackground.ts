@@ -36,7 +36,7 @@ export function stepText(one: Running, usual: number | null): string {
       return {
         waiting: `Waiting to search for proof${line}`,
         running: `Searching for proof${usualText(usual)}`,
-        again: "The search did not work, trying again",
+        again: "Search failed, trying again",
       }[one.state];
     case "orders":
       return one.state === "again"

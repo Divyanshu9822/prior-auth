@@ -15,7 +15,7 @@ test("a policy change goes from suggestion to approval", async ({ page }) => {
   await expectAccessible(page);
 
   await panel.getByLabel("New wording").fill("At least 50% better pain for 6 months, or movement");
-  await panel.getByRole("button", { name: "Put it in the draft" }).click();
+  await panel.getByRole("button", { name: "Add to draft" }).click();
   await expect(panel).toContainText("Accepted with other wording by Priya Demo");
   await expect(panel).toContainText("at least 50% better pain for at least 6 months");
   await expect(panel).toContainText("Changed by Priya Demo");

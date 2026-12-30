@@ -35,7 +35,7 @@ function DraftActions({ version, onChanged }: Props) {
   const path = `/checklist-versions/${version.id}`;
   const { busy, problem, submit } = useSubmit(async () => {
     await api("POST", `${path}/send`);
-    await onChanged("Sent for approval. A manager who wrote none of it can approve it.");
+    await onChanged("Sent for approval. A manager who did not write any of it can approve it.");
   });
   const empty = version.rules.every((rule) => rule.retired);
 
@@ -56,7 +56,7 @@ function DraftActions({ version, onChanged }: Props) {
       {editing && (
         <FormDialog
           title="Time limits"
-          button="Save"
+          button="Save time limits"
           onClose={() => setEditing(false)}
           onSave={async (values) => {
             await api("PATCH", path, limitsIn(values));
@@ -94,7 +94,7 @@ function ReviewActions({ version, onChanged }: Props) {
       </form>
       {approving && (
         <FormDialog
-          title={`Approve version ${version.number}`}
+          title={`Approve version ${version.number}?`}
           button="Approve"
           onClose={() => setApproving(false)}
           onSave={async ({ effective_from }) => {

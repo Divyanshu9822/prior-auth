@@ -39,8 +39,8 @@ export function DecisionTab({ data, send, onTab }: Props) {
       <div className="stack">
         {next_id && (
           <Notice tone="info">
-            A new try replaced this request.{" "}
-            <Link to={`/requests/${next_id}`}>Open the new try</Link>
+            A resubmission replaced this request.{" "}
+            <Link to={`/requests/${next_id}`}>Open the resubmission</Link>
           </Notice>
         )}
         {decision ? (
@@ -49,24 +49,24 @@ export function DecisionTab({ data, send, onTab }: Props) {
           <Waiting data={data} send={send} canSave={specialist} />
         ) : (
           <div className="panel">
-            <h2>No answer yet</h2>
-            <p className="soft">The payer's answer is recorded here after the package is sent.</p>
+            <h2>No decision yet</h2>
+            <p className="soft">The payer's decision is recorded here after the package is sent.</p>
           </div>
         )}
         {refused && specialist && <NextTry data={data} />}
         {previous && (
           <div className="panel stack">
-            <h2>The try before this one</h2>
+            <h2>The earlier submission</h2>
             <Facts
               rows={[
-                ["Answer", `${OUTCOMES[previous.outcome]}, ${showDay(previous.decided_on)}`],
+                ["Decision", `${OUTCOMES[previous.outcome]}, ${showDay(previous.decided_on)}`],
                 ["Reason in the letter", previous.reasons],
                 ["Tracking number (UTN)", previous.tracking_number],
               ]}
             />
             <div>
               <Link to={`/requests/${previous.id}`} state="decision">
-                Open the earlier try
+                Open the earlier submission
               </Link>
             </div>
           </div>
@@ -117,7 +117,7 @@ function Answer({ data, decision }: { data: OpenRequest; decision: Decision }) {
           <strong>
             {OUTCOMES[decision.outcome]} on {showDay(decision.decided_on)}.
           </strong>{" "}
-          {request.status !== "closed" && "You can fix the reason and send it again."}
+          {request.status !== "closed" && "You can fix the reason and resubmit."}
         </Notice>
       ) : late > 0 && end ? (
         <Notice tone="bad">
@@ -138,7 +138,7 @@ function Answer({ data, decision }: { data: OpenRequest; decision: Decision }) {
       <div className="panel">
         <Facts
           rows={[
-            ["Answer", OUTCOMES[decision.outcome]],
+            ["Decision", OUTCOMES[decision.outcome]],
             [good ? "Note" : "Reason in the letter", decision.reasons],
             ["Tracking number (UTN)", decision.tracking_number],
             [
@@ -169,7 +169,7 @@ function Waiting({ data, send, canSave }: { data: OpenRequest; send: Send; canSa
       tracking_number: form.get("tracking_number"),
       reasons: form.get("reasons"),
     });
-    say(`Answer saved: ${OUTCOMES[outcome]}`);
+    say(`Decision saved: ${OUTCOMES[outcome]}`);
   });
   if (!submission) return null;
   const due = plusDays(submission.sent_on, request.answer_days ?? 0);
@@ -180,16 +180,16 @@ function Waiting({ data, send, canSave }: { data: OpenRequest; send: Send; canSa
         <p>
           Sent {showDay(submission.sent_on)} by {METHODS[submission.method]}.{" "}
           {submission.expedited
-            ? "A faster answer was asked for."
-            : `The answer is due ${showDay(due)}, ${fromToday(today, due)}.`}
+            ? "An expedited decision was requested."
+            : `The decision is due ${showDay(due)}, ${fromToday(today, due)}.`}
         </p>
       </div>
       {canSave && (
-        <form className="stack" aria-label="The answer" onSubmit={(event) => void submit(event)}>
+        <form className="stack" aria-label="The decision" onSubmit={(event) => void submit(event)}>
           {problem && <Notice tone="bad">{problem}</Notice>}
           <div className="pair">
             <div className="field">
-              <label htmlFor="outcome">The payer's answer</label>
+              <label htmlFor="outcome">The payer's decision</label>
               <select
                 id="outcome"
                 value={outcome}
@@ -230,7 +230,7 @@ function Waiting({ data, send, canSave }: { data: OpenRequest; send: Send; canSa
           )}
           <div>
             <button className="btn main" disabled={busy}>
-              Save the answer
+              Save decision
             </button>
           </div>
         </form>
@@ -256,14 +256,14 @@ function NextTry({ data }: { data: OpenRequest }) {
   return (
     <form
       className="panel stack"
-      aria-label="Start a new try"
+      aria-label="Start a resubmission"
       onSubmit={(event) => void submit(event)}
     >
       <div>
-        <h2>Start a new try</h2>
+        <h2>Start a resubmission</h2>
         <p className="soft">
-          Choose what the letter talks about. Those items open again, and every other answer stays
-          confirmed. What was sent and this answer are kept as they are.
+          Choose the items named in the letter. They reopen, and all other items stay confirmed.
+          What was sent and this decision are kept as they are.
         </p>
       </div>
       {problem && <Notice tone="bad">{problem}</Notice>}
@@ -280,7 +280,7 @@ function NextTry({ data }: { data: OpenRequest }) {
       </fieldset>
       <div>
         <button className="btn main" disabled={busy}>
-          Start a new try
+          Start a resubmission
         </button>
       </div>
     </form>
@@ -316,7 +316,7 @@ function CloseRequest({ send, onClose }: { send: Send; onClose: () => void }) {
   const { say } = useToast();
   return (
     <FormDialog
-      title="Close the request"
+      title="Close this request?"
       button="Close request"
       onClose={onClose}
       onSave={async ({ why }) => {
@@ -326,7 +326,7 @@ function CloseRequest({ send, onClose }: { send: Send; onClose: () => void }) {
     >
       <p>It leaves the work list. Everything in it is kept, and it cannot be opened for changes.</p>
       <div className="field">
-        <label htmlFor="why">Why?</label>
+        <label htmlFor="why">Reason</label>
         <select id="why" name="why">
           {Object.entries(CLOSED).map(([id, text]) => (
             <option key={id} value={id}>

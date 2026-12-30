@@ -133,7 +133,12 @@ export function WrongForm({ path, send, onFinished, onCancel }: FormProps) {
     onFinished(await send(`${path}/reject`, { why: read(event, "why") }), true);
   }
   return (
-    <Box title="What is wrong with it?" button="Remove finding" onCancel={onCancel} onSave={save}>
+    <Box
+      title="Why is this finding wrong?"
+      button="Reject finding"
+      onCancel={onCancel}
+      onSave={save}
+    >
       <div className="field">
         <label htmlFor="why">Reason</label>
         <select id="why" name="why">
@@ -157,12 +162,17 @@ export function NotNeededForm({ item, path, send, onFinished, onReturn, onCancel
     onFinished(answer, false);
   }
   return (
-    <Box title="Not needed for this patient" button="Save" onCancel={onCancel} onSave={save}>
+    <Box
+      title="Not needed for this patient"
+      button="Mark as not needed"
+      onCancel={onCancel}
+      onSave={save}
+    >
       <Field
         name="reason"
         label="Why does this rule not apply?"
         maxLength={300}
-        help="Your name is saved with it"
+        help="Your name is saved with this reason."
       />
     </Box>
   );
@@ -191,7 +201,7 @@ export function ProofForm({
     });
     const signed = doc?.signed === "yes";
     if (signed) say("Proof added and confirmed.", undo(item, answer));
-    else say("Added, but the page must be signed first.");
+    else say("Proof added. The page must be signed before you can confirm it.");
     onFinished(answer, !signed);
   }
   return (

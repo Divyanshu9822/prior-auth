@@ -29,7 +29,7 @@ export function OwnerPicker({ row }: { row: WorkItem }) {
   return (
     <select
       name={`owner-${row.id}`}
-      aria-label={`Owner of ${row.name}`}
+      aria-label={`Assigned to, for ${row.name}`}
       value={row.assigned_to ?? ""}
       disabled={assign.isPending}
       onChange={(event) => {

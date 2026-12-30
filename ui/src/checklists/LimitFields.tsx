@@ -5,7 +5,7 @@ export function LimitFields({ answer, approval }: { answer?: number; approval?: 
     <div className="pair">
       <Field
         name="answer_days"
-        label="Days the payer has to answer"
+        label="Days the payer has to decide"
         type="number"
         min={1}
         max={365}

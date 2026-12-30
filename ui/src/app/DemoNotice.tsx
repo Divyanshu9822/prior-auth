@@ -2,10 +2,10 @@ import { FlaskConical, Pause, Play } from "lucide-react";
 import { useState } from "react";
 
 const LINES = [
-  "This application is running in demo mode",
-  "Every patient, record and result you see is made up",
-  "In real use the screens and steps stay the same, with your clinic's own patients, people and checklists",
-  "Please do not enter real patient details here",
+  "Demo mode",
+  "Do not enter real patient details",
+  "Every patient, record and result here is made up",
+  "The real app has the same screens and steps, with your clinic's own data",
 ];
 
 /** Moves slowly across the top. It can be paused, and stands still for people who ask for less motion. */
@@ -20,7 +20,7 @@ export function DemoNotice() {
         <Lines copy />
       </div>
       <button
-        aria-label={paused ? "Move the notice" : "Pause the notice"}
+        aria-label={paused ? "Resume the notice" : "Pause the notice"}
         onClick={() => setPaused(!paused)}
       >
         <Icon className="icon" aria-hidden />

@@ -34,7 +34,7 @@ export function OwnWording({ checklist, change, rules, onChanged, onClose }: Pro
   return (
     <FormDialog
       title="Write your own wording"
-      button="Put it in the draft"
+      button="Add to draft"
       onSave={save}
       onClose={onClose}
     >

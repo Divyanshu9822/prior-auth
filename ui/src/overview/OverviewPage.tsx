@@ -26,7 +26,7 @@ export function OverviewPage() {
         <Figure n={figures.todo} text="to work on" view="todo" />
         <Figure n={figures.due_soon} text="must be sent within 7 days" view="todo" />
         <Figure n={figures.waiting} text="waiting for a doctor or payer" view="waiting" />
-        <Figure n={figures.ends_too_early} text="planned after the approval ends" view="todo" />
+        <Figure n={figures.ends_too_early} text="planned after approval ends" view="todo" />
       </div>
       <div className="cols">
         <WeekChart weeks={data.weeks} />
@@ -57,7 +57,7 @@ function People({ people }: { people: Overview["people"] }) {
               <th scope="col">Person</th>
               <th scope="col">To do</th>
               <th scope="col">Waiting</th>
-              <th scope="col">Due in 7 days</th>
+              <th scope="col">Send within 7 days</th>
             </tr>
           </thead>
           <tbody>
@@ -86,7 +86,7 @@ function NextToSend({ rows }: { rows: WorkItem[] }) {
         <table>
           <thead>
             <tr>
-              {["Patient", "Send by", "Status", "Next step", "Owner"].map((name) => (
+              {["Patient", "Send by", "Status", "Next step", "Assigned to"].map((name) => (
                 <th key={name} scope="col">
                   {name}
                 </th>
@@ -117,7 +117,7 @@ function NextToSend({ rows }: { rows: WorkItem[] }) {
                     {step}
                     <div className="soft small">{why}</div>
                   </td>
-                  <td>{row.owner ?? "Nobody yet"}</td>
+                  <td>{row.owner ?? "Unassigned"}</td>
                 </tr>
               );
             })}

@@ -87,8 +87,7 @@ export function PeoplePage() {
         <div>
           <h1>People</h1>
           <p className="soft">
-            Administrators cannot open patient records or hold another role, and cannot change their
-            own.
+            Administrators cannot open patient records, hold another role or change their own role.
           </p>
         </div>
         <button className="btn main" onClick={() => setOpen({ kind: "add" })}>

@@ -14,7 +14,7 @@ test("a new treatment goes from draft to use with two people", async ({ page }) 
   await page.getByLabel("Link to the policy page").fill("https://www.cms.gov/example");
   await page.getByLabel("Policy version").fill("1");
   await page.getByLabel("Policy in effect from").fill("2026-04-09");
-  await page.getByLabel("Days the payer has to answer").fill("7");
+  await page.getByLabel("Days the payer has to decide").fill("7");
   await page.getByLabel("Days an approval lasts").fill("120");
   await expectAccessible(page);
   await page.getByRole("button", { name: "Create draft" }).click();
@@ -30,7 +30,7 @@ test("a new treatment goes from draft to use with two people", async ({ page }) 
   await expectAccessible(page);
   await page.getByRole("button", { name: "Change time limits" }).click();
   await page.getByLabel("Days an approval lasts").fill("90");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save time limits" }).click();
   await expect(page.getByText(/an approval lasts 90 days/)).toBeVisible();
   await page.getByRole("button", { name: "Send for approval" }).click();
   await expect(page.getByText("Waiting for a manager to approve it.")).toBeVisible();

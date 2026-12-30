@@ -9,7 +9,7 @@ export function useUndo(send: Send, onReturn: (answer: OpenRequest, item: string
   return (item: Item, after: OpenRequest) => () => {
     void send(`/items/${item.id}/undo`, { version: after.request.version }).then(
       (answer) => {
-        say(`Taken back: ${item.title}`);
+        say(`Undone: ${item.title}`);
         onReturn(answer, item.id);
       },
       (error: unknown) => say(messageOf(error)),

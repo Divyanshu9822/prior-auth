@@ -72,7 +72,7 @@ def start(login: Login, response: Response, shared: Shared, source: Source) -> N
     except WrongPassword:
         raise HTTPException(
             401,
-            "The email or password is not right. After several tries, wait a few minutes.",
+            "The email or password is incorrect. Try again. After several tries, wait a few minutes.",
         ) from None
     response.set_cookie(
         SESSION_COOKIE,

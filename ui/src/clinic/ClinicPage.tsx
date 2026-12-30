@@ -92,7 +92,7 @@ function SettingsForm({ now }: { now: Clinic }) {
           />
         )}
         <div>
-          <button className="btn main">Save</button>
+          <button className="btn main">Save settings</button>
         </div>
       </form>
       {wanted && (

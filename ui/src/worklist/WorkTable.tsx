@@ -15,7 +15,7 @@ export function WorkTable({ rows }: { rows: WorkItem[] }) {
   if (rows.length === 0)
     return (
       <div className="table-wrap empty">
-        <h2>No requests here</h2>
+        <h2>No requests in this view</h2>
         <p className="soft">Try another view, or untick "Mine and unassigned".</p>
       </div>
     );
@@ -32,7 +32,7 @@ export function WorkTable({ rows }: { rows: WorkItem[] }) {
               "Send by",
               "Status",
               "Next step",
-              "Owner",
+              "Assigned to",
             ].map((name) => (
               <th key={name} scope="col">
                 {name}
@@ -66,7 +66,7 @@ function Row({ row }: { row: WorkItem }) {
         {row.treatment_name ?? "No checklist yet"}
         <div className="soft small">
           {row.round === "repeat" ? "Repeat treatment" : "First treatment"}
-          {row.is_retry && ", sent before"}
+          {row.is_retry && ", resubmission"}
         </div>
       </td>
       <td className="when num">
@@ -90,7 +90,7 @@ function Row({ row }: { row: WorkItem }) {
         {hasRole(person, "manager") ? (
           <OwnerPicker row={row} />
         ) : (
-          <span className="when">{row.owner ?? "Nobody yet"}</span>
+          <span className="when">{row.owner ?? "Unassigned"}</span>
         )}
       </td>
     </tr>

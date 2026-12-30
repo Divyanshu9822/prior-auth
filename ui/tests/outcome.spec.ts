@@ -26,20 +26,20 @@ test("a ready request is built, sent and answered", async ({ page }) => {
   await expect(page.getByRole("heading", { name: /^Waiting for/ })).toBeVisible();
   await expectAccessible(page);
   await page.getByLabel("Tracking number (UTN)").fill("DEMO-0600");
-  await page.getByRole("button", { name: "Save the answer" }).click();
+  await page.getByRole("button", { name: "Save decision" }).click();
   await expect(page.getByText("The treatment is inside the approved time.")).toBeVisible();
 });
 
-test("a refusal becomes a new try", async ({ page }) => {
+test("a refusal becomes a resubmission", async ({ page }) => {
   await open(page, "Priya Demo", "Patricia Specimen");
   await page.getByRole("button", { name: "See the reason" }).click();
   await page.getByLabel("Medicines tried").check();
   await expectAccessible(page);
-  await page.getByRole("button", { name: "Start a new try" }).click();
+  await page.getByRole("button", { name: "Start a resubmission" }).click();
   await expect(page.getByText(/^Look at this again.*does not give the dose/)).toBeVisible();
   await page.getByRole("button", { name: "Decision" }).click();
-  await page.getByRole("link", { name: "Open the earlier try" }).click();
-  await expect(page.getByText("A new try replaced this request.")).toBeVisible();
+  await page.getByRole("link", { name: "Open the earlier submission" }).click();
+  await expect(page.getByText("A resubmission replaced this request.")).toBeVisible();
 });
 
 test("a manager sees the package and cannot send it", async ({ page }) => {

@@ -33,7 +33,7 @@ test("a wrong password says so and keeps people out", async ({ page }) => {
   await page.getByLabel("Email").fill("nobody@demo.example");
   await page.getByLabel("Password", { exact: true }).fill("wrong");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("not right");
+  await expect(page.getByRole("alert")).toContainText("incorrect");
   await expectAccessible(page);
 });
 
@@ -48,12 +48,12 @@ test("reset a forgotten password by email", async ({ page }) => {
   const link = await linkFromEmail(page, email);
   await page.goto(link);
   await expect(page).toHaveURL(/\/set-password$/);
-  await page.getByLabel("New password").fill(PASSWORD);
-  await page.getByLabel("Type it again").fill("something else entirely");
+  await page.getByLabel("New password", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("Confirm new password").fill("something else entirely");
   await page.getByRole("button", { name: "Save password" }).click();
-  await expect(page.getByRole("alert")).toContainText("not the same");
+  await expect(page.getByRole("alert")).toContainText("don't match");
   await expectAccessible(page);
-  await page.getByLabel("Type it again").fill(PASSWORD);
+  await page.getByLabel("Confirm new password").fill(PASSWORD);
   await page.getByRole("button", { name: "Save password" }).click();
   await page.getByRole("link", { name: "Go to sign in" }).click();
   await signIn(page, "Elena Demo");

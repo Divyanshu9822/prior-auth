@@ -99,7 +99,7 @@ function Decide({ suggestion: one, onChanged }: Omit<Props, "canWrite">) {
       )}
       <div className="actions">
         <button className="btn main" disabled={busy}>
-          Put it in the draft
+          Add to draft
         </button>
         <button
           className="btn"
@@ -107,7 +107,7 @@ function Decide({ suggestion: one, onChanged }: Omit<Props, "canWrite">) {
           disabled={busy}
           onClick={(event) => void reject.submit(event)}
         >
-          Reject the suggestion
+          Reject suggestion
         </button>
       </div>
     </form>

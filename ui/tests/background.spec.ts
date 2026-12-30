@@ -41,7 +41,7 @@ test("a person who leaves the page is told when the work is done", async ({ page
   await expectAccessible(page);
 
   await page.unroute("**/api/background");
-  await expect(page.getByText("A request is ready for you to look at.")).toBeVisible();
+  await expect(page.getByText("A request is ready to review.")).toBeVisible();
   await expect(row).toContainText("In review");
   await expect(row).not.toContainText("Searching for proof");
   await list.getByRole("link", { name: "Rita Elsewhere" }).click();
@@ -84,7 +84,7 @@ test("the list says what waits, what is tried again and what failed", async ({ p
 
 test("an administrator does not see patients' background work", async ({ page }) => {
   await signIn(page, "Alex");
-  await expect(page.getByRole("button", { name: "Nothing running" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "No background work" })).toHaveCount(0);
 });
 
 test("a record that could not be checked can be searched again", async ({ page }) => {
@@ -125,7 +125,7 @@ test("news from the background waits for the message before it", async ({ page }
   await expect(page.getByRole("button", { name: "Working on 1" })).toBeVisible();
   await page.route("**/assignee", (route) => route.fulfill({ status: 204 }));
   await page.getByRole("button", { name: /^All/ }).click();
-  const owner = page.getByLabel(/^Owner of/).first();
+  const owner = page.getByLabel(/^Assigned to, for/).first();
   const chosen = await owner.inputValue();
   const others = owner.locator(`option:not([value="${chosen}"]):not([value=""])`);
   await owner.selectOption((await others.first().getAttribute("value")) ?? "");
@@ -134,5 +134,5 @@ test("news from the background waits for the message before it", async ({ page }
   running = false;
   await expect(page.getByRole("button", { name: "Working on 1" })).toHaveCount(0);
   await expect(toast).toContainText("is now assigned to");
-  await expect(toast).toContainText("ready for you to look at", { timeout: 8_000 });
+  await expect(toast).toContainText("ready to review", { timeout: 8_000 });
 });

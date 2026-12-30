@@ -89,7 +89,7 @@ export function WorkListPage() {
               </label>
             )}
             <span className="soft small">
-              Most urgent first. "Send by" leaves the payer time to answer before the treatment.
+              Most urgent first. "Send by" leaves the payer time to decide before the treatment.
             </span>
           </div>
         </>
