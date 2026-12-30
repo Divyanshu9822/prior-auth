@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from prior_auth.api.context import Shared
 from prior_auth.db import acting_as
-from prior_auth.demo.pdf import one_page
+from prior_auth.demo.pdf import one_page, scanned
 from prior_auth.documents.adding import NewFile, add_file
 from prior_auth.requests.review_routes import Specialist
 
@@ -19,7 +19,7 @@ MADE_UP = "Demo document. Made up, not a real patient record."
 
 
 class Sample(BaseModel):
-    kind: Literal["note", "other_patient", "scan"]
+    kind: Literal["note", "other_patient", "scan", "unreadable"]
 
 
 @router.post("/requests/{request_id}/sample-files", status_code=201)
@@ -45,7 +45,13 @@ def add_sample(
         "Two medicines were tried for 12 weeks each at full dose. Neither helped.", "",
         "Signed by R. Imaginary, MD", "", MADE_UP,
     ]  # fmt: skip
-    content = one_page([] if sample.kind == "scan" else lines)
+    match sample.kind:
+        case "scan":
+            content = scanned(lines)
+        case "unreadable":
+            content = one_page([])
+        case _:
+            content = one_page(lines)
     new = NewFile(content, "Faxed clinic note", day, "R. Imaginary, MD", signed=True)
     # The made-up search knows only the samples, so it leaves the findings that are already there.
     return {"id": add_file(shared, person, request_id, new, only_missing=True)}

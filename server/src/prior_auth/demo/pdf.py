@@ -1,6 +1,10 @@
-"""A one-page PDF, for the demo's sample files."""
+"""One-page files, for the demo's samples."""
 
+import io
 from textwrap import wrap
+
+import pypdfium2
+from PIL import Image
 
 
 def one_page(lines: list[str]) -> bytes:
@@ -30,3 +34,12 @@ def one_page(lines: list[str]) -> bytes:
         len(parts) + 1,
         table,
     )
+
+
+def scanned(lines: list[str]) -> bytes:
+    """The same page as a slightly crooked scan. It is only a picture, with no text inside."""
+    page = pypdfium2.PdfDocument(one_page(lines))[0]
+    picture = page.render(scale=2).to_pil().convert("L")
+    out = io.BytesIO()
+    picture.rotate(0.7, Image.Resampling.BICUBIC, fillcolor=255).save(out, "PNG", optimize=True)
+    return out.getvalue()

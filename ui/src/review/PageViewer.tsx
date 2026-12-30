@@ -106,8 +106,8 @@ export function PageViewer(props: Props) {
           </Notice>
         ) : doc.usable === "unreadable" ? (
           <Notice tone="bad">
-            The words in this file could not be read, so it cannot be used as proof. A scan or a
-            photo needs a version with real text for now.
+            The words in this file could not be read, so it cannot be used as proof. Add a clearer
+            scan or photo.
           </Notice>
         ) : (
           <>

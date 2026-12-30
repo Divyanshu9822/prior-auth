@@ -15,7 +15,8 @@ interface Props {
 const SAMPLES = {
   note: "Faxed clinic note, signed",
   other_patient: "Fax for a different patient",
-  scan: "Scan with no readable text",
+  scan: "Scanned clinic note, signed",
+  unreadable: "Scan with no readable text",
 };
 
 export function FileForm({ requestId, onAdded, onCancel }: Props) {
