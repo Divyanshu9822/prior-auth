@@ -16,6 +16,7 @@ interface FormProps {
   path: string;
   send: Send;
   onFinished: (answer: OpenRequest, stay: boolean) => void;
+  onReturn: (answer: OpenRequest, item: string) => void;
   onCancel: () => void;
 }
 
@@ -147,9 +148,9 @@ export function WrongForm({ path, send, onFinished, onCancel }: FormProps) {
   );
 }
 
-export function NotNeededForm({ item, path, send, onFinished, onCancel }: FormProps) {
+export function NotNeededForm({ item, path, send, onFinished, onReturn, onCancel }: FormProps) {
   const say = useToast();
-  const undo = useUndo(send, onFinished);
+  const undo = useUndo(send, onReturn);
   async function save(event: FormEvent) {
     const answer = await send(`${path}/not-needed`, { reason: read(event, "reason") });
     say(`Marked as not needed: ${item.title}`, undo(item, answer));
@@ -174,10 +175,11 @@ export function ProofForm({
   place,
   send,
   onFinished,
+  onReturn,
   onCancel,
 }: FormProps & { place: Place }) {
   const say = useToast();
-  const undo = useUndo(send, onFinished);
+  const undo = useUndo(send, onReturn);
   const doc = data.documents.find((one) => one.id === place.document_id);
 
   async function save(event: FormEvent) {

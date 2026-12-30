@@ -41,11 +41,13 @@ interface Props {
   onForm: (form: Form) => void;
   onProof: (id: string) => void;
   onFinished: (answer: OpenRequest, stay: boolean) => void;
+  /** After an undo, back to the item it was about. */
+  onReturn: (answer: OpenRequest, item: string) => void;
   onAdded: (document: string) => void;
 }
 
 export function Finding(props: Props) {
-  const { item, data, proof, form, place, send, onForm, onProof, onFinished } = props;
+  const { item, data, proof, form, place, send, onForm, onProof, onFinished, onReturn } = props;
   const [text, tone, icon] = badgeOf(item);
   const path = `/items/${item.id}`;
   const answer = isDone(item)
@@ -53,7 +55,7 @@ export function Finding(props: Props) {
     : item.status === "found"
       ? proof?.value
       : reasonFor(item, data.documents);
-  const shared = { item, data, path, send, onFinished, onCancel: () => onForm(null) };
+  const shared = { item, data, path, send, onFinished, onReturn, onCancel: () => onForm(null) };
 
   return (
     <section className="finding" aria-label="Finding">
@@ -171,9 +173,18 @@ function Sources({
   );
 }
 
-function Actions({ item, data, proof, send, path, onForm, onFinished }: Props & { path: string }) {
+function Actions({
+  item,
+  data,
+  proof,
+  send,
+  path,
+  onForm,
+  onFinished,
+  onReturn,
+}: Props & { path: string }) {
   const say = useToast();
-  const undo = useUndo(send, onFinished);
+  const undo = useUndo(send, onReturn);
   const { session } = useSession();
   const signed = data.documents.find((doc) => doc.id === proof?.document_id)?.signed === "yes";
   const act =

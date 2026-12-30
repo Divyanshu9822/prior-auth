@@ -201,22 +201,29 @@ def _index(found: Contents, titles: dict[Any, str], places: dict[Any, int]) -> l
 
 
 def _record(page: dict[str, Any], picture: bytes | None) -> list[Any]:
-    if picture:
-        # The scanned page itself, so stamps and signatures stay visible.
-        image = ImageReader(io.BytesIO(picture))
-        wide, high = image.getSize()
-        room = letter[1] - 2 * MARGIN - 60
-        scale = min(WIDTH / wide, room / high)
-        shown: list[Any] = [Image(io.BytesIO(picture), wide * scale, high * scale)]
-    else:
-        signed = f"Signed by {page['author']}" if page["signed"] == "yes" else "Not signed"
-        shown = [text(page["body"]), Spacer(1, 18), text(signed, SMALL)]
     came = (
         "From the patient's record"
         if page["source"] == "ehr"
         else "Added by the clinic from a file"
     )
-    return [text(_title(page), TITLE), text(came, SMALL), Spacer(1, 10), *shown]
+    top = [text(_title(page), TITLE), text(came, SMALL), Spacer(1, 10)]
+    if picture:
+        # The scanned page itself, so stamps and signatures stay visible.
+        image = ImageReader(io.BytesIO(picture))
+        wide, high = image.getSize()
+        # The frame around a page takes 12 points. The picture gets what the heading leaves.
+        room = (
+            letter[1]
+            - 2 * MARGIN
+            - 14
+            - sum(part.wrap(WIDTH - 12, 999)[1] + part.getSpaceAfter() for part in top)
+        )
+        scale = min((WIDTH - 12) / wide, room / high)
+        shown: list[Any] = [Image(io.BytesIO(picture), wide * scale, high * scale)]
+    else:
+        signed = f"Signed by {page['author']}" if page["signed"] == "yes" else "Not signed"
+        shown = [text(page["body"]), Spacer(1, 18), text(signed, SMALL)]
+    return [*top, *shown]
 
 
 def picture_of(pdf: bytes, number: int) -> bytes | None:

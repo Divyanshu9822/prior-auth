@@ -92,7 +92,7 @@ def test_a_new_patient_is_read_searched_and_confirmed(signed_in: SignIn, work: W
     outline = case.data["package"]["outline"]
     assert outline[:2] == ["Request details", "Proof index"]
     rest = [title.split(",")[0] for title in outline if title != "Proof index"]
-    assert list(dict.fromkeys(rest)) == ["Request details", "Addendum", "Neurology visit"]
+    assert rest == ["Request details", "Addendum", "Neurology visit"]
 
 
 def test_a_sample_file_is_searched_for_what_is_missing(signed_in: SignIn, work: Work) -> None:

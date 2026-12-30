@@ -84,6 +84,10 @@ export function Checklist({ data, send }: { data: OpenRequest; send: Send }) {
           setOpened(null);
         }}
         onFinished={finished}
+        onReturn={(answer, id) => {
+          const undone = answer.items.find((one) => one.id === id);
+          if (undone) show(undone);
+        }}
         onAdded={(document_id) => {
           setForm(null);
           setOpened({ document_id, page: 1 });
