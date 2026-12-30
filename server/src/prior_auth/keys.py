@@ -27,5 +27,7 @@ def create_keys(settings: Settings) -> None:
     write_once(settings.mail_keys / "login", f"admin:{secrets.token_urlsafe(18)}", APP_USER)
     write_once(settings.api_keys / "password", secrets.token_hex(32), APP_USER)
     write_once(settings.reader_keys / "password", secrets.token_hex(32), APP_USER)
+    write_once(settings.worker_keys / "password", secrets.token_hex(32), APP_USER)
+    write_once(settings.retention_keys / "password", secrets.token_hex(32), APP_USER)
     write_once(settings.app_keys / "history_key", secrets.token_hex(32), APP_USER)
     write_once(settings.app_keys / "file_keys", f"k1 {secrets.token_hex(32)}", APP_USER)

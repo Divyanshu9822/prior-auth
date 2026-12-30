@@ -25,7 +25,7 @@ services:
     user: root
     cap_add: [CHOWN]
     network_mode: none
-    volumes: [owner-keys:/keys/owner, app-keys:/keys/app, api-keys:/keys/api, reader-keys:/keys/reader, mail-keys:/keys/mail]
+    volumes: [owner-keys:/keys/owner, app-keys:/keys/app, api-keys:/keys/api, reader-keys:/keys/reader, worker-keys:/keys/worker, retention-keys:/keys/retention, mail-keys:/keys/mail]
 
   db:
     <<: *locked-down
@@ -38,7 +38,7 @@ services:
       POSTGRES_PASSWORD_FILE: /keys/owner/password
     tmpfs: [/tmp, "/var/run/postgresql:uid=999,gid=999"]
     volumes: [db:/var/lib/postgresql, owner-keys:/keys/owner:ro]
-    networks: [data, files]
+    networks: [data, files, jobs]
     restart: unless-stopped
     depends_on:
       keys: { condition: service_completed_successfully }
@@ -51,7 +51,7 @@ services:
   migrate:
     <<: *server
     command: prior-auth migrate
-    volumes: [owner-keys:/keys/owner:ro, app-keys:/keys/app:ro, api-keys:/keys/api:ro, reader-keys:/keys/reader:ro]
+    volumes: [owner-keys:/keys/owner:ro, app-keys:/keys/app:ro, api-keys:/keys/api:ro, reader-keys:/keys/reader:ro, worker-keys:/keys/worker:ro, retention-keys:/keys/retention:ro]
     networks: [data]
     depends_on:
       db: { condition: service_healthy }
@@ -94,6 +94,23 @@ services:
       migrate: { condition: service_completed_successfully }
       parser: { condition: service_healthy }
 
+  # Does the slow work: reads the EHR, asks the local AI and checks policy pages. It has its own way out,
+  # because the EHR and the policy pages are on other computers.
+  worker:
+    <<: *server
+    command: prior-auth work
+    environment:
+      <<: *settings
+      PRIOR_AUTH_EHR_URL: ${EHR_URL:-}
+      PRIOR_AUTH_AI_URL: ${AI_URL:-}
+      PRIOR_AUTH_AI_MODEL: ${AI_MODEL:-gemma-4-12b}
+    volumes: [app-keys:/keys/app:ro, worker-keys:/keys/worker:ro, files:/data/files]
+    networks: [jobs, internet]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
   web:
     <<: *locked-down
     image: prior-auth-ui
@@ -134,13 +151,18 @@ networks:
   inside: { internal: true }
   data: { internal: true }
   files: { internal: true }
+  jobs: { internal: true }
   outside:
+  # Only the worker is on this one.
+  internet:
 
 volumes:
   owner-keys:
   app-keys:
   api-keys:
   reader-keys:
+  worker-keys:
+  retention-keys:
   mail-keys:
   db:
   files:

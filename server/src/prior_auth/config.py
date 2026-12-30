@@ -2,8 +2,9 @@
 
 from functools import cached_property
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,14 +20,26 @@ class Settings(BaseSettings):
     app_keys: Path = Path("/keys/app")
     api_keys: Path = Path("/keys/api")
     reader_keys: Path = Path("/keys/reader")
+    worker_keys: Path = Path("/keys/worker")
+    retention_keys: Path = Path("/keys/retention")
     mail_keys: Path = Path("/keys/mail")
     library_dir: Path = Path("/library")
     files_dir: Path = Path("/data/files")
     parser_socket: Path = Path("/run/parser/socket")
+    # Both stay empty in the demo, and in a clinic that adds files by hand.
+    ehr_url: str = ""
+    ai_url: str = ""
+    ai_model: str = "gemma-4-12b"
     mail_host: str = "mail"
     mail_port: int = 1025
     mail_from: str = "Prior Authorization <no-reply@prior-auth.example>"
     mail_tls: bool = False
+
+    @model_validator(mode="after")
+    def demo_stays_apart(self) -> Self:
+        if self.mode == "demo" and (self.ehr_url or self.ai_url):
+            raise ValueError("The demo never connects to an EHR or an AI.")
+        return self
 
     @property
     def secure_cookies(self) -> bool:
@@ -43,6 +56,14 @@ class Settings(BaseSettings):
     @property
     def reader_database(self) -> str:
         return self._url("app_reader", read_secret(self.reader_keys / "password"))
+
+    @property
+    def worker_database(self) -> str:
+        return self._url("app_worker", read_secret(self.worker_keys / "password"))
+
+    @property
+    def retention_database(self) -> str:
+        return self._url("app_retention", read_secret(self.retention_keys / "password"))
 
     @property
     def owner_database(self) -> str:

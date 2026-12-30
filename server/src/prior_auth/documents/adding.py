@@ -8,12 +8,12 @@ from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from psycopg.errors import UniqueViolation
-from psycopg.types.json import Jsonb
 
 from prior_auth.api.context import Person, Services, note
 from prior_auth.db import acting_as
 from prior_auth.documents.pages import media_type
 from prior_auth.requests.review import BEING_WORKED_ON
+from prior_auth.worker.queue import add_job
 
 LARGEST = 25_000_000
 MOST_WAITING = 10
@@ -79,13 +79,9 @@ def add_file(shared: Services, person: Person, request_id: UUID, new: NewFile) -
                     "yes" if new.signed else "no", file_id, person.id,
                 ],
             )  # fmt: skip
-            conn.execute(
-                """insert into job (clinic_id, kind, request_id, patient_id, input, same_work_key)
-                   values (%s, 'read_document', %s, %s, %s, %s)""",
-                [
-                    person.clinic_id, request_id, patient, Jsonb({"document_id": str(document)}),
-                    f"read:{document}",
-                ],
+            add_job(
+                conn, "read_document", f"read:{document}", clinic_id=person.clinic_id,
+                patient_id=patient, request_id=request_id, document_id=str(document),
             )  # fmt: skip
             note(
                 conn, shared, person, "request", "file_added",

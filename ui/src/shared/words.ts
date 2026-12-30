@@ -64,8 +64,8 @@ const ACTIONS: Record<string, Words> = {
   request_started: () => "Started the request by hand",
   file_upload_started: () => "Began adding a file",
   file_added: () => "Added a file",
-  file_check_started: () => "Began checking an added file",
-  file_check_failed: () => "Could not check a file, will try again",
+  read_document_started: () => "Began checking an added file",
+  read_document_failed: () => "Could not check a file, will try again",
   file_checked: (verdict) =>
     ({
       yes: "Checked a file: it names this patient",

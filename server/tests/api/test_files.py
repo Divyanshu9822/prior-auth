@@ -24,7 +24,7 @@ from prior_auth.documents.adding import MOST_WAITING
 from prior_auth.documents.files import DiskFiles
 from prior_auth.documents.pages import CannotRead, read_pages
 from prior_auth.documents.parser import ask_parser, serve
-from prior_auth.documents.reader import CLAIM, Reader
+from prior_auth.documents.reader import Reader
 from tests.api.conftest import SignIn
 from tests.api.test_outcome import words
 from tests.api.test_review import MIGRAINE, Desk
@@ -249,7 +249,7 @@ def test_a_refused_copy_leaves_nothing_behind(
     assert not reader.files.exists(row["object_key"])
 
 
-def test_clinics_take_turns(mary: Desk, owner: psycopg.Connection[Any]) -> None:
+def test_clinics_take_turns(mary: Desk, reader: Reader, owner: psycopg.Connection[Any]) -> None:
     for n in range(2):
         add(mary, one_page([MARY, str(n)]))
     owner.execute("update job set state = 'done' where id = (select min(id::text)::uuid from job)")
@@ -261,6 +261,6 @@ def test_clinics_take_turns(mary: Desk, owner: psycopg.Connection[Any]) -> None:
     owner.execute(
         "update job set run_after = now() - interval '1 hour' where state = 'waiting' and same_work_key <> 'other'"
     )
-    claimed = owner.execute(CLAIM).fetchone()
+    claimed = reader.queue.claim()
     assert claimed
-    assert claimed["request_id"] is None
+    assert claimed.request_id is None

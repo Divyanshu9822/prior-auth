@@ -1,0 +1,152 @@
+"""The job queue. A job is claimed with a random code and a time limit, and its result is saved only
+while that code still matches, so a late answer from a stuck worker changes nothing."""
+
+import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, fields
+from typing import Any
+from uuid import UUID
+
+from psycopg.types.json import Jsonb
+
+from prior_auth.audit.chain import Area, Entry, Result, record
+from prior_auth.db import Conn, Pool
+
+log = logging.getLogger(__name__)
+
+# The clinic that had the fewest jobs done lately goes first, so a large batch never blocks the others.
+# A job whose time ran out is taken over, because its worker stopped halfway.
+# Proof is searched only after every new file of the patient has been read.
+CLAIM = """
+update job set state = 'running', attempt = attempt + 1, claim = gen_random_uuid(),
+  lease_until = now() + make_interval(mins => %(minutes)s)
+where id = (
+  select id from job
+  where kind = any (%(kinds)s)
+    and ((state = 'waiting' and run_after <= now()) or (state = 'running' and lease_until < now()))
+    and (kind <> 'find_proof' or not files_being_checked(patient_id))
+  order by (
+    select count(*) from job done where done.clinic_id = job.clinic_id and done.state = 'done'
+      and done.kind = any (%(kinds)s) and done.created_at > now() - interval '1 hour'
+  ), run_after, id limit 1 for update skip locked
+)
+returning id, kind, clinic_id, patient_id, request_id, input, claim, attempt, max_attempts
+"""
+
+
+class ClaimLost(Exception):
+    """Another worker took this job over, so nothing may be saved for it."""
+
+
+@dataclass(frozen=True, slots=True)
+class Job:
+    id: UUID
+    kind: str
+    clinic_id: UUID
+    patient_id: UUID | None
+    request_id: UUID | None
+    input: dict[str, Any]
+    claim: UUID
+    attempt: int
+    max_attempts: int
+
+    @property
+    def tried_too_often(self) -> bool:
+        return self.attempt > self.max_attempts
+
+    @property
+    def last_try(self) -> bool:
+        return self.attempt >= self.max_attempts
+
+    @property
+    def area(self) -> Area:
+        return "checklist" if self.kind in ("check_policy", "suggest_changes") else "request"
+
+
+def enter(conn: Conn, clinic_id: UUID) -> None:
+    """From here on, the database shows this transaction only one clinic."""
+    conn.execute("select set_config('app.clinic_id', %s, true)", [str(clinic_id)])
+
+
+def add_job(
+    conn: Conn, kind: str, key: str, *, clinic_id: UUID, patient_id: UUID | None = None,
+    request_id: UUID | None = None, **details: Any,
+) -> bool:  # fmt: skip
+    """The key names the work, so the same work is never queued twice. Details hold ids, never patient data."""
+    row = conn.execute(
+        """insert into job (kind, same_work_key, clinic_id, patient_id, request_id, input)
+           values (%s, %s, %s, %s, %s, %s) on conflict (same_work_key) do nothing returning id""",
+        [kind, key, clinic_id, patient_id, request_id, Jsonb(details)],
+    ).fetchone()
+    return row is not None
+
+
+class Queue:
+    def __init__(self, pool: Pool, history_key: bytes, kinds: list[str], minutes: int) -> None:
+        self.pool, self.history_key, self.kinds, self.minutes = pool, history_key, kinds, minutes
+
+    def claim(self) -> Job | None:
+        with self.pool.connection() as conn:
+            row = conn.execute(CLAIM, {"kinds": self.kinds, "minutes": self.minutes}).fetchone()
+            if not row:
+                return None
+            job = Job(**{field.name: row[field.name] for field in fields(Job)})
+            enter(conn, job.clinic_id)
+            self.note(conn, job, f"{job.kind}_started")
+            return job
+
+    def note(
+        self, conn: Conn, job: Job, action: str, result: Result = "ok", *,
+        target_kind: str | None = None, target_id: UUID | None = None,
+    ) -> None:  # fmt: skip
+        """Call last in a transaction."""
+        document = job.input.get("document_id")
+        if document and not target_id:
+            target_kind, target_id = "document", UUID(document)
+        entry = Entry(
+            area=job.area, action=action, clinic_id=job.clinic_id, actor_kind="job", result=result,
+            patient_id=job.patient_id, request_id=job.request_id,
+            target_kind=target_kind, target_id=target_id,
+        )  # fmt: skip
+        record(conn, self.history_key, entry)
+
+    @contextmanager
+    def reading(self, job: Job) -> Iterator[Conn]:
+        with self.pool.connection() as conn:
+            enter(conn, job.clinic_id)
+            yield conn
+
+    @contextmanager
+    def saving(self, job: Job) -> Iterator[Conn]:
+        """A transaction that starts only if the job is still ours, and keeps it ours until the end."""
+        with self.reading(job) as conn:
+            ours = conn.execute(
+                "select id from job where id = %s and claim = %s and state = 'running' for update",
+                [job.id, job.claim],
+            ).fetchone()
+            if not ours:
+                raise ClaimLost
+            yield conn
+
+    def finish(self, conn: Conn, job: Job, action: str, result: Result = "ok") -> None:
+        """Call last inside `saving`."""
+        conn.execute("update job set state = 'done', lease_until = null where id = %s", [job.id])
+        self.note(conn, job, action, result)
+
+    def try_later(self, job: Job, why: str) -> None:
+        with self.saving(job) as conn:
+            conn.execute(
+                """update job set state = 'waiting', claim = null, lease_until = null, error_code = %s,
+                     run_after = now() + attempt * interval '10 seconds' where id = %s""",
+                [why, job.id],
+            )
+            self.note(conn, job, f"{job.kind}_failed", "failed")
+
+    def give_up(self, conn: Conn, job: Job, why: str) -> None:
+        """Call last inside `saving`."""
+        conn.execute(
+            "update job set state = 'failed', lease_until = null, error_code = %s where id = %s",
+            [why, job.id],
+        )
+        self.note(conn, job, f"{job.kind}_given_up", "failed")

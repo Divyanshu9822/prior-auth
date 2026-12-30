@@ -110,6 +110,17 @@ create trigger status_follows_work before update on request for each row
   when (starts_with(current_user, 'app_') and old.status is distinct from new.status) execute function status_follows_work();
 
 -- What was sent stays as it was sent.
+-- The worker closes a request only when its approval has run out.
+create function closed_by_worker() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not exists (select from decision where request_id = new.id and last_valid_day < current_date) then
+    raise exception 'only a person can close this request' using errcode = 'restrict_violation';
+  end if;
+  return new;
+end $$;
+create trigger closed_by_worker before update on request for each row
+  when (current_user = 'app_worker' and new.status = 'closed') execute function closed_by_worker();
+
 create function sent_is_locked() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   if exists (select from submission where request_id = new.request_id) or (select status from request where id = new.request_id) = 'closed' then

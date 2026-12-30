@@ -12,7 +12,9 @@ create table clinic (
   id uuid primary key default uuidv7(),
   name text not null,
   time_zone text not null default 'America/New_York',
-  remind_after_days int not null default 2 check (remind_after_days between 1 and 30)
+  remind_after_days int not null default 2 check (remind_after_days between 1 and 30),
+  -- Patient data is deleted this long after a request closed. Empty means never.
+  keep_days int check (keep_days between 365 and 36500)
 );
 
 -- Days the clinic is closed, so reminders count working days only.
@@ -106,6 +108,8 @@ create table checklist (
   payer text not null,
   policy_id uuid not null,
   library_id text,
+  -- Codes that mean this treatment in an EHR order, as "system|code". Entered by the clinic.
+  order_codes text[] not null default '{}',
   unique (clinic_id, treatment, region),
   unique (clinic_id, library_id),
   unique (id, clinic_id),
@@ -159,7 +163,8 @@ create table checklist_item (
 
 create table checklist_suggestion (
   id uuid primary key default uuidv7(),
-  draft_version_id uuid not null references checklist_version,
+  -- The approved version it would change. A person carries it over into their own draft.
+  version_id uuid not null references checklist_version,
   policy_version_id uuid not null references policy_version,
   made_by text not null check (made_by in ('ai', 'person')),
   action text not null check (action in ('add', 'edit', 'retire')),
@@ -215,6 +220,7 @@ create table request (
   foreign key (assigned_to, clinic_id) references app_user (id, clinic_id)
 );
 -- The work list: open requests in one clinic, most urgent first.
+create unique index one_per_order on request (clinic_id, ehr_order_id) where ehr_order_id is not null and previous_request_id is null;
 create index request_worklist on request (clinic_id, planned_on, id) where status <> 'closed';
 create index on request (assigned_to) where status <> 'closed';
 create index on request (patient_id);
@@ -267,6 +273,7 @@ create table document (
 );
 
 create index on document (patient_id);
+create unique index one_ehr_note on document (patient_id, ehr_ref) where ehr_ref is not null;
 
 create table document_page (
   document_id uuid not null,
@@ -289,7 +296,7 @@ create table document_page (
 create table job (
   id uuid primary key default uuidv7(),
   clinic_id uuid references clinic,
-  kind text not null check (kind in ('read_document', 'fetch_record', 'find_proof', 'build_package', 'check_policy', 'suggest_changes')),
+  kind text not null check (kind in ('read_document', 'find_orders', 'fetch_record', 'find_proof', 'build_package', 'check_policy', 'suggest_changes')),
   request_id uuid,
   patient_id uuid,
   input jsonb not null default '{}',
@@ -303,7 +310,7 @@ create table job (
   error_code text,
   created_at timestamptz not null default now(),
   unique (id, request_id, patient_id, clinic_id),
-  check (kind in ('check_policy', 'suggest_changes') or (clinic_id is not null and patient_id is not null)),
+  check (clinic_id is not null and (kind in ('check_policy', 'suggest_changes', 'find_orders') or patient_id is not null)),
   foreign key (patient_id, clinic_id) references patient (id, clinic_id),
   foreign key (request_id, patient_id, clinic_id) references request (id, patient_id, clinic_id)
 );

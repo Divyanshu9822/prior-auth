@@ -20,8 +20,14 @@ def migrate(settings: Settings) -> None:
     config = Config(str(SERVER / "alembic.ini"))
     config.attributes["url"] = settings.migration_database
     command.upgrade(config, "head")
+    logins = (
+        ("app_api", settings.api_keys),
+        ("app_reader", settings.reader_keys),
+        ("app_worker", settings.worker_keys),
+        ("app_retention", settings.retention_keys),
+    )
     with psycopg.connect(settings.owner_database) as conn:
-        for role, folder in (("app_api", settings.api_keys), ("app_reader", settings.reader_keys)):
+        for role, folder in logins:
             login = sql.SQL("alter role {} login password {}")
             password = sql.Literal(read_secret(folder / "password"))
             conn.execute(login.format(sql.Identifier(role), password))

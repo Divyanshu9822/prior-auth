@@ -251,11 +251,25 @@ create policy worker_add on stored_file for insert to app_worker with check (cli
 create policy worker_change on stored_file for update to app_worker using (clinic_id = (select job_clinic()) and state = 'saving') with check (state = 'ready');
 create policy worker_change on doctor_question_item for update to app_worker
   using (clinic_id = (select job_clinic()) and outcome = 'waiting') with check (outcome = 'answered');
+-- The worker may add requests it found in the EHR, link a patient added by hand to their EHR record, take back a
+-- suggestion of its own, and set a note aside when the EHR says it was a mistake.
+grant insert on request to app_worker;
+grant update (ehr_id) on patient to app_worker;
+grant update (usable) on document to app_worker;
+grant delete on proof to app_worker;
+create policy worker_add on request for insert to app_worker
+  with check (clinic_id = (select job_clinic()) and status in ('new', 'searching') and assigned_to is null and ehr_order_id is not null);
+create policy worker_link on patient for update to app_worker
+  using (clinic_id = (select job_clinic()) and starts_with(ehr_id, 'by-hand-')) with check (not starts_with(ehr_id, 'by-hand-'));
+create policy worker_set_aside on document for update to app_worker
+  using (clinic_id = (select job_clinic()) and source = 'ehr') with check (usable = 'entered_in_error');
+create policy worker_take_back on proof for delete to app_worker
+  using (clinic_id = (select job_clinic()) and state = 'suggested' and found_by in ('ai', 'code'));
 create policy worker_add on package for insert to app_worker with check (clinic_id = (select job_clinic()));
 create policy worker_add on item_result for insert to app_worker with check (clinic_id = (select job_clinic()) and settled_by is null);
 create policy worker_add on proof for insert to app_worker with check (clinic_id = (select job_clinic()) and state = 'suggested' and found_by in ('ai', 'code'));
 create policy worker_change on request for update to app_worker using (clinic_id = (select job_clinic()))
-  with check (status in ('searching', 'needs_review', 'ready'));
+  with check (status in ('searching', 'needs_review', 'waiting_for_doctor', 'ready', 'closed'));
 create policy worker_change on item_result for update to app_worker using (clinic_id = (select job_clinic()) and settled_by is null);
 
 -- The reader opens files from outside, so it sees only files, documents and pages.
@@ -291,6 +305,15 @@ end;
 revoke all on function forget_unfinished_files from public;
 grant execute on function forget_unfinished_files to app_reader;
 
+-- Yes or no only, so the queue can wait for a patient's files without seeing them.
+create function files_being_checked(wanted uuid) returns boolean language sql stable security definer set search_path = public, pg_temp
+return exists (select from document where patient_id = wanted and usable = 'checking');
+create function clinic_ids() returns setof uuid language sql stable security definer set search_path = public, pg_temp
+begin atomic select id from clinic; end;
+revoke all on function files_being_checked, clinic_ids from public;
+grant execute on function files_being_checked to app_worker, app_reader;
+grant execute on function clinic_ids to app_worker, app_retention;
+
 -- Queue. Jobs hold ids, never patient details.
 
 grant select, insert on job to app_api, app_worker;
@@ -314,6 +337,9 @@ grant insert on policy_version to app_api, app_worker;
 grant insert on policy, checklist to app_api;
 grant insert on checklist_suggestion to app_api, app_worker;
 grant insert on checklist_version, checklist_item to app_api;
+grant update (order_codes) on checklist to app_api;
+create policy manager_change on checklist for update to app_api
+  using (clinic_id = (select my_clinic()) and (select i_am('manager'))) with check (clinic_id = (select my_clinic()));
 grant update (state, effective_from, approved_by, approved_at, answer_days, approval_days, library_edition) on checklist_version to app_api;
 grant update (section, title, wording, position, applies_to, rule, policy_version_id, policy_quote, retired) on checklist_item to app_api;
 grant update (state, final_wording, decided_by, decided_at) on checklist_suggestion to app_api;
@@ -336,7 +362,7 @@ end $$;
 create policy own_clinic on policy_version for select to app_api, app_worker using (policy_id in (select id from policy));
 create policy own_clinic on policy_check for select to app_api, app_worker using (policy_id in (select id from policy));
 create policy own_clinic on checklist_item for select to app_api, app_worker using (version_id in (select id from checklist_version));
-create policy own_clinic on checklist_suggestion for select to app_api, app_worker using (draft_version_id in (select id from checklist_version));
+create policy own_clinic on checklist_suggestion for select to app_api, app_worker using (version_id in (select id from checklist_version));
 create policy worker_add on policy_version for insert to app_worker with check (policy_id in (select id from policy));
 create policy worker_add on policy_check for insert to app_worker with check (policy_id in (select id from policy));
 create policy editor_add on policy for insert to app_api with check (clinic_id = (select my_clinic()) and (select i_am('specialist', 'manager')));
@@ -377,9 +403,9 @@ create policy editor_add on checklist_item for insert to app_api with check ((se
   and version_id in (select id from checklist_version) and policy_version_id in (select id from policy_version));
 create policy editor_change on checklist_item for update to app_api using ((select i_am('specialist', 'manager')) and version_id in (select id from checklist_version))
   with check (policy_version_id in (select id from policy_version));
-create policy editor_add on checklist_suggestion for insert to app_api with check ((select i_am('specialist', 'manager')) and made_by = 'person' and draft_version_id in (select id from checklist_version));
-create policy editor_change on checklist_suggestion for update to app_api using ((select i_am('specialist', 'manager')) and draft_version_id in (select id from checklist_version)) with check (decided_by = (select my_id()));
-create policy worker_add on checklist_suggestion for insert to app_worker with check (made_by = 'ai' and state = 'open' and draft_version_id in (select id from checklist_version));
+create policy editor_add on checklist_suggestion for insert to app_api with check ((select i_am('specialist', 'manager')) and made_by = 'person' and version_id in (select id from checklist_version));
+create policy editor_change on checklist_suggestion for update to app_api using ((select i_am('specialist', 'manager')) and version_id in (select id from checklist_version)) with check (decided_by = (select my_id()));
+create policy worker_add on checklist_suggestion for insert to app_worker with check (made_by = 'ai' and state = 'open' and version_id in (select id from checklist_version));
 
 
 -- People. An administrator can add and switch off accounts, but can never set or read a password.
@@ -391,6 +417,12 @@ grant update (name, active) on app_user to app_api;
 grant select, delete on user_role to app_api;
 grant select on clinic, instance to app_api, app_worker, app_reader;
 alter table clinic enable row level security;
+grant select on clinic to app_retention;
+create policy retention on clinic for select to app_retention using (id = (select job_clinic()));
+-- How long patient data is kept is as serious as who may see it, so both need the password again.
+grant update (remind_after_days, keep_days) on clinic to app_api;
+create policy admin_change on clinic for update to app_api
+  using (id = (select my_clinic()) and (select i_am('administrator')) and (select just_confirmed())) with check (id = (select my_clinic()));
 create policy own_clinic on clinic for select to app_api using (id = (select my_clinic()));
 create policy job_clinic on clinic for select to app_worker, app_reader using (id = (select job_clinic()));
 alter table app_user enable row level security;
@@ -466,7 +498,7 @@ end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['patient', 'request', 'stored_file', 'document', 'document_page', 'item_result', 'proof', 'doctor_question', 'doctor_question_item', 'package', 'submission', 'decision', 'closed_day',
+  foreach t in array array['patient', 'request', 'stored_file', 'document', 'document_page', 'item_result', 'proof', 'doctor_question', 'doctor_question_item', 'package', 'submission', 'decision', 'closed_day', 'clinic',
     'checklist_version', 'checklist_item', 'checklist_suggestion', 'policy', 'policy_version', 'policy_check', 'checklist', 'job', 'ai_run', 'app_user', 'user_role'] loop
     execute format('create constraint trigger recorded after insert or update or delete on %I deferrable initially deferred
       for each row when (starts_with(current_user, ''app_'')) execute function must_be_recorded()', t);

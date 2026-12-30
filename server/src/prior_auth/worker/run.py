@@ -1,0 +1,95 @@
+"""The worker. It takes jobs from the queue one at a time and adds the ones that are due each day."""
+
+import logging
+import time
+
+from prior_auth.ai.client import LocalAi
+from prior_auth.config import Settings
+from prior_auth.db import open_pool
+from prior_auth.documents.files import DiskFiles
+from prior_auth.ehr import jobs as ehr
+from prior_auth.policies import jobs as policies
+from prior_auth.proof import jobs as proof
+from prior_auth.worker.desk import Desk, Task
+from prior_auth.worker.queue import ClaimLost, Job, Queue, enter
+
+log = logging.getLogger(__name__)
+
+PAUSE = 1.0
+LOOK_FOR_DUE_WORK_EVERY = 60
+LEASE_MINUTES = 15
+
+TASKS: dict[str, Task] = {**ehr.TASKS, **proof.TASKS, **policies.TASKS}
+DUE = (ehr.add_due, policies.add_due)
+
+
+def run_once(desk: Desk) -> bool:
+    """Does one job. Returns False when nothing is waiting."""
+    job = desk.queue.claim()
+    if not job:
+        return False
+    try:
+        if job.tried_too_often:
+            stop(desk, job, "TriedTooOften")
+        else:
+            attempt(desk, job)
+    except ClaimLost:
+        log.warning("a late %s was dropped", job.kind)
+    return True
+
+
+def attempt(desk: Desk, job: Job) -> None:
+    try:
+        TASKS[job.kind].run(desk, job)
+    except ClaimLost:
+        raise
+    except Exception as error:
+        # Errors can quote a patient's record, so only the kind of error is kept.
+        name = type(error).__name__
+        log.error("%s in %s", name, job.kind)
+        if job.last_try:
+            stop(desk, job, name)
+        else:
+            desk.queue.try_later(job, name)
+
+
+def stop(desk: Desk, job: Job, why: str) -> None:
+    with desk.queue.saving(job) as conn:
+        TASKS[job.kind].gave_up(conn, job)
+        desk.queue.give_up(conn, job, why)
+
+
+def add_due_jobs(desk: Desk) -> None:
+    """Each clinic in its own transaction, so one can never see another."""
+    with desk.queue.pool.connection() as conn:
+        clinics = [row["id"] for row in conn.execute("select clinic_ids() as id").fetchall()]
+    for clinic in clinics:
+        for add_due in DUE:
+            with desk.queue.pool.connection() as conn:
+                enter(conn, clinic)
+                add_due(desk, conn, clinic)
+
+
+def open_desk(settings: Settings) -> Desk:
+    pool = open_pool(settings.worker_database, 2)
+    files = DiskFiles(settings.files_dir, settings.app_keys / "file_keys")
+    queue = Queue(pool, settings.history_key, list(TASKS), LEASE_MINUTES)
+    ai = LocalAi(settings.ai_url, settings.ai_model) if settings.ai_url else None
+    return Desk(settings, queue, files, ai)
+
+
+def keep_working(settings: Settings) -> None:
+    logging.basicConfig(level=logging.INFO)
+    desk = open_desk(settings)
+    next_look = 0.0
+    while True:
+        try:
+            if time.monotonic() >= next_look:
+                next_look = time.monotonic() + LOOK_FOR_DUE_WORK_EVERY
+                add_due_jobs(desk)
+            busy = run_once(desk)
+        except Exception as error:
+            log.error("%s in the worker", type(error).__name__)
+            busy = False
+        if not busy:
+            time.sleep(PAUSE)

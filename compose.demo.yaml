@@ -34,6 +34,7 @@ networks:
   inside: { internal: true }
   data: { internal: true }
   files: { internal: true }
+  jobs: { internal: true }
   outside:
 
 volumes:
@@ -41,6 +42,8 @@ volumes:
   app-keys:
   api-keys:
   reader-keys:
+  worker-keys:
+  retention-keys:
   mail-keys:
   db:
   files:
