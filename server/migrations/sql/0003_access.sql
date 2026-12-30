@@ -316,6 +316,18 @@ revoke all on function files_being_checked, clinic_ids from public;
 grant execute on function files_being_checked to app_worker, app_reader;
 grant execute on function clinic_ids to app_worker, app_retention;
 
+-- A doctor often signs a note days after writing it. The file stays the same, so only its state and version change.
+create function update_ehr_note(file_sum bytea, wanted_patient uuid, version text, is_signed text) returns void
+language sql volatile security definer set search_path = public, pg_temp
+begin atomic
+  update document d set ehr_ref = version, signed = is_signed from stored_file f
+  where f.id = d.file_id and f.sha256 = file_sum and d.patient_id = wanted_patient and d.clinic_id = job_clinic()
+    and d.source = 'ehr' and d.usable <> 'entered_in_error' and is_signed in ('yes', 'no', 'unknown')
+    and split_part(d.ehr_ref, '/_history/', 1) = split_part(version, '/_history/', 1);
+end;
+revoke all on function update_ehr_note from public;
+grant execute on function update_ehr_note to app_worker;
+
 -- Queue. Jobs hold ids, never patient details.
 
 grant select, insert on job to app_api, app_worker;

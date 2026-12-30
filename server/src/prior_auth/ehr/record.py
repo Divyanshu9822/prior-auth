@@ -140,6 +140,10 @@ class Saving:
             [self.patient.id, sha256],
         ).fetchone()
         if same is not None:
+            self.conn.execute(
+                "select update_ehr_note(%s, %s, %s, %s)",
+                [sha256, self.patient.id, note.version, note.signed],
+            )
             return False
         file_id, name, document = uuid4(), uuid4(), uuid4()
         owner = [self.job.clinic_id, self.patient.id]

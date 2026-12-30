@@ -180,3 +180,17 @@ def test_nothing_is_left_on_disk_when_saving_fails(
     assert run_once(desk)
     assert files() == before
     assert not notes(owner)
+
+
+def test_a_note_signed_later_counts_as_signed(
+    desk: Desk, requests: Any, owner: Any, ehr: FakeEhr
+) -> None:
+    while run_once(desk):
+        pass
+    draft = next(r for r in ehr.rows["DocumentReference"] if r["id"] == "nora-draft")
+    ehr.put("DocumentReference", draft | {"docStatus": "final"})
+    read_again(desk, requests["nora"], "again", clinic=clinic(owner))
+    assert run_once(desk)
+    row = notes(owner)["DocumentReference/nora-draft"]
+    assert (row["signed"], row["usable"]) == ("yes", "checking")
+    assert row["ehr_ref"].endswith("/2")
