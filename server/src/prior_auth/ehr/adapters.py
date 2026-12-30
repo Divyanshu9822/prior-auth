@@ -33,8 +33,8 @@ class Adapter:
         return fhir.search(kind, {"code": ",".join(codes), ORDERS[kind]: f"ge{since}"})
 
 
-# Oracle Health answers slowly when it has to put many records on a page. It refuses a search for
-# orders that names no patient.
+# Oracle Health lists orders one patient at a time, with no search by date. Its public listing has no
+# Group either, so the patients to look at come from the settings and from the clinic's own requests.
 ORACLE = Adapter(
     wanted={
         "Observation": {"category": "survey", "_count": "50"},
@@ -42,6 +42,7 @@ ORACLE = Adapter(
         "ServiceRequest": {"_count": "50"},
     },
     orders_need_patient=True,
+    scopes=tuple(f"system/{kind}.read" for kind in (*READ, "Binary")),
 )
 
 ADAPTERS = {"standard": Adapter(), "oracle": ORACLE}

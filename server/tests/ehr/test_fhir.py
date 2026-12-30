@@ -40,6 +40,13 @@ def test_a_refused_search_is_not_tried_again(ehr: FakeEhr) -> None:
     assert len(ehr.asked) == 1
 
 
+def test_a_slow_ehr_does_not_hold_the_job(ehr: FakeEhr) -> None:
+    slow = Fhir(ehr.url)
+    slow.until = 0
+    assert slow.search("Condition", {}, "nora") == Found([], False)
+    assert not ehr.asked
+
+
 def test_records_of_another_patient_are_dropped(ehr: FakeEhr, monkeypatch: Any) -> None:
     monkeypatch.setattr(ehr, "search", lambda kind, query: ehr.rows[kind])
     rows = Fhir(ehr.url).search("Condition", {}, "nora").rows

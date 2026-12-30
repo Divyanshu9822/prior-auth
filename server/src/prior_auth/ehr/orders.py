@@ -1,6 +1,5 @@
 """Finds orders in the EHR that may need approval, and starts a request for each."""
 
-import time
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -19,8 +18,6 @@ from prior_auth.worker.desk import Desk
 from prior_auth.worker.queue import Job, add_job
 
 LOOK_BACK_DAYS = 90
-# Reading must end well before another worker may take the job over.
-MOST_SECONDS = 480
 OPEN = ("active", "on-hold", "draft")
 NOT_ORDERS = ("proposal", "option")
 
@@ -108,7 +105,6 @@ class Search:
         self.fhir, self.adapter, self.checklists, self.zone = fhir, adapter, checklists, zone
         self.today = datetime.now(zone).date()
         self.since = self.today - timedelta(days=LOOK_BACK_DAYS)
-        self.until = time.monotonic() + MOST_SECONDS
         self.complete = True
 
     def by_code(self) -> dict[str, list[Row]]:
@@ -126,7 +122,7 @@ class Search:
         begin = datetime.now(UTC).hour * len(patients) // 24
         found: dict[str, list[Row]] = {}
         for patient in patients[begin:] + patients[:begin]:
-            if time.monotonic() > self.until:
+            if self.fhir.out_of_time:
                 self.complete = False
                 break
             found[patient] = [

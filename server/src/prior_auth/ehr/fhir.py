@@ -15,6 +15,8 @@ LARGEST_PAGE = 20_000_000
 LARGEST_FILE = 25_000_000
 SECONDS = 30
 WAITS = (1.0, 3.0)
+# A slow EHR must not hold a job so long that another worker takes it over.
+MOST_SECONDS = 480
 WORTH_ANOTHER_TRY = (408, 429, 500, 502, 503, 504)
 
 # Where each kind of record says which patient it is about.
@@ -51,6 +53,11 @@ class Fhir:
         self, base: str, token: Callable[[], str] | None = None, waits: tuple[float, ...] = WAITS
     ) -> None:
         self.base, self.token, self.waits = base.rstrip("/"), token, waits
+        self.until = time.monotonic() + MOST_SECONDS
+
+    @property
+    def out_of_time(self) -> bool:
+        return time.monotonic() > self.until
 
     def inside(self, url: str) -> str:
         """The full address, if it belongs to this EHR. A token or a patient's id must not go elsewhere."""
@@ -70,6 +77,8 @@ class Fhir:
         return headers
 
     def _patiently[T](self, ask: Callable[[], T]) -> T:
+        if self.out_of_time:
+            raise NoAnswer("the EHR took too long", 0)
         for wait in self.waits:
             try:
                 return ask()
