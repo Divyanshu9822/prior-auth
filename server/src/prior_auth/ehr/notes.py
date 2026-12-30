@@ -13,7 +13,8 @@ from prior_auth.ehr.words import concept, day, line
 from prior_auth.web import NoAnswer
 
 # In the order we like them best, when the EHR offers the same note in several forms.
-KINDS = ("text/plain", "text/html", "application/pdf", "image/tiff", "image/png", "image/jpeg")
+XML = "application/xml"
+KINDS = ("text/plain", "text/html", XML, "application/pdf", "image/tiff", "image/png", "image/jpeg")
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +64,8 @@ def _author(row: Row) -> str | None:
 
 
 def _plain_kind(value: object) -> str:
-    return str(value or "").partition(";")[0].strip().lower()
+    kind = str(value or "").partition(";")[0].strip().lower()
+    return XML if kind in ("text/xml", "application/cda+xml", "application/hl7-sdwg+xml") else kind
 
 
 def _decoded(data: object) -> bytes:
@@ -84,7 +86,7 @@ def _content(fhir: Fhir, attachment: Row) -> tuple[bytes, str]:
         except ValueError:
             raise NoAnswer("the file is broken", 0) from None
         return _decoded(wrapped.get("data")), _plain_kind(wrapped.get("contentType"))
-    return content, sent if sent in KINDS else kind
+    return content, found if (found := _plain_kind(sent)) in KINDS else kind
 
 
 def open_note(fhir: Fhir, row: Row, zone: ZoneInfo) -> Note:

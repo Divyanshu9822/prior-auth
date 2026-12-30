@@ -239,7 +239,7 @@ create table stored_file (
   patient_id uuid not null,
   kind text not null check (kind in ('document', 'page_image', 'package')),
   object_key uuid not null unique default gen_random_uuid(),
-  media_type text not null check (media_type in ('application/pdf', 'image/jpeg', 'image/png', 'image/tiff', 'text/plain', 'text/html')),
+  media_type text not null check (media_type in ('application/pdf', 'image/jpeg', 'image/png', 'image/tiff', 'text/plain', 'text/html', 'application/xml')),
   bytes bigint not null check (bytes > 0),
   sha256 bytea not null,
   key_name text not null,

@@ -17,6 +17,11 @@ test("a specialist confirms a finding and sees the words on the page", async ({ 
   await page.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(page.getByText("1 of 15 confirmed")).toBeVisible();
   await expect(page.getByRole("heading", { name: "How long the headaches" })).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("0 of 15 confirmed")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Signs of chronic migraine" })).toBeVisible();
+  await page.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(page.getByText("1 of 15 confirmed")).toBeVisible();
   await page.getByRole("button", { name: /^Signs of chronic migraine/ }).click();
   await page.getByRole("button", { name: "Reopen" }).click();
   await expect(page.getByText("0 of 15 confirmed")).toBeVisible();
@@ -117,6 +122,35 @@ test("a request can be started by hand", async ({ page }) => {
   await expectAccessible(page);
   await page.getByRole("button", { name: "Start request" }).click();
   await expect(page.getByRole("heading", { name: "Nora Invented" })).toBeVisible();
-  await expect(page.getByText("0 of 15 confirmed")).toBeVisible();
-  await expect(page.getByText("No pages in the record yet.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Reading the record" })).toBeVisible();
+  await expect(page.getByText("0 of 15 confirmed")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("mark")).toContainText("throbbing");
+  await page.getByRole("button", { name: /^Migraine days a month/ }).click();
+  await expect(page.getByText(/^Closest match in the record/)).toBeVisible();
+  await expectAccessible(page);
+});
+
+test("a new note answers the question for the doctor", async ({ page }) => {
+  await open(page, "Priya Demo", "Susan Trial");
+  await page.getByRole("button", { name: /^Effect on daily life/ }).click();
+  await page.getByRole("button", { name: "Check for new notes" }).click();
+  await expect(page.getByText(/^Checking the record/)).toBeVisible();
+  await expect(page.locator("mark")).toContainText("HIT-6 score measured today is 64", {
+    timeout: 30_000,
+  });
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(page.locator(".toast")).toContainText("Every item is confirmed.");
+  await page.getByRole("button", { name: "Package", exact: true }).click();
+  await page.getByRole("button", { name: "Build the package" }).click();
+  const list = page.getByRole("navigation", { name: "Pages in the package" });
+  await expect(list.getByRole("button", { name: /Addendum/ })).toBeVisible({ timeout: 15_000 });
+  await expectAccessible(page);
+});
+
+test("counts from before and after treatment are shown as bars", async ({ page }) => {
+  await open(page, "Dana Demo", "Thea Sandbox");
+  await page.getByRole("button", { name: /^Migraine days, before and after/ }).click();
+  await expect(page.getByText("Down 57%")).toBeVisible();
+  await expectAccessible(page);
 });
