@@ -255,6 +255,15 @@ def test_a_note_tells_who_the_file_is_about(parse: Parse) -> None:
         ]
 
 
+def test_the_drawn_page_holds_every_word(parse: Parse) -> None:
+    text = "PATIENT REPORTS MIGRAINE WITH NAUSEA AND WOMAN MEMORY " * 40 + "W" * 300
+    (page,) = parse(text.encode(), "text/plain")
+    assert "".join(page.text.split()) == "".join(text.split())
+    picture = Image.open(io.BytesIO(page.picture)).convert("L")
+    edge = picture.crop((picture.width - 80, 0, picture.width, picture.height))
+    assert edge.getextrema()[0] > 200
+
+
 def test_long_text_becomes_pages(parse: Parse) -> None:
     text = "\n".join(f"Line {n} caf\u00e9" for n in range(150))
     pages = parse(text.encode("cp1252"), "text/plain")

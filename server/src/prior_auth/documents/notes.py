@@ -6,7 +6,6 @@ from collections.abc import Callable, Iterator
 from functools import cache
 from html.parser import HTMLParser
 from pathlib import Path
-from textwrap import wrap
 from typing import Any
 from xml.parsers import expat
 
@@ -16,7 +15,7 @@ from prior_auth.documents.pages import LONGEST_NAME, MOST_PAGES, CannotRead, Pag
 
 LARGEST_NOTE = 5_000_000
 XML = "application/xml"
-CHARACTERS, LINES = 95, 58
+SHEET, MARGIN, LINES = (1275, 1900), 90, 58
 FONT = Path(__file__).parents[1] / "packages/fonts/IBMPlexSans-Regular.ttf"
 
 NEW_LINE = {
@@ -208,11 +207,40 @@ def split(text: str) -> list[str]:
     text = "".join(c for c in text if c == "\n" or c.isprintable())
     lines: list[str] = []
     for line in re.sub(r"\n\s*\n\s*", "\n\n", text.strip()).split("\n"):
-        lines += wrap(line.rstrip(), CHARACTERS) or [""]
-        if len(lines) > LINES * MOST_PAGES:
-            raise CannotRead
+        for row in _rows(line.rstrip()):
+            lines.append(row)
+            if len(lines) > LINES * MOST_PAGES:
+                raise CannotRead
     pages = ["\n".join(lines[n : n + LINES]).strip() for n in range(0, len(lines), LINES)]
     return [page for page in pages if page] or [""]
+
+
+def _rows(line: str) -> Iterator[str]:
+    """Breaks a line where the drawn page ends, so the picture holds every word."""
+    room = SHEET[0] - 2 * MARGIN
+    row, used = "", 0.0
+    for piece in re.findall(r" +|[^ ]+", line):
+        size = sum(map(_width, piece))
+        if used + size > room:
+            if row.strip():
+                yield row.rstrip()
+                row, used = "", 0.0
+            if piece[0] == " ":
+                continue
+        if size <= room:
+            row, used = row + piece, used + size
+            continue
+        for letter in piece:
+            if used + _width(letter) > room:
+                yield row
+                row, used = "", 0.0
+            row, used = row + letter, used + _width(letter)
+    yield row.rstrip()
+
+
+@cache
+def _width(letter: str) -> float:
+    return _font().getlength(letter)
 
 
 @cache
@@ -223,6 +251,6 @@ def _font() -> ImageFont.FreeTypeFont:
 def drawn(text: str) -> bytes:
     from prior_auth.documents.pictures import jpeg
 
-    sheet = Image.new("RGB", (1275, 1900), "white")
-    ImageDraw.Draw(sheet).multiline_text((90, 80), text, fill="black", font=_font(), spacing=6)
+    sheet = Image.new("RGB", SHEET, "white")
+    ImageDraw.Draw(sheet).multiline_text((MARGIN, 80), text, fill="black", font=_font(), spacing=6)
     return jpeg(sheet)
