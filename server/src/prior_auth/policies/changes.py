@@ -102,12 +102,24 @@ def find_change(texts: list[PolicyText], checked: dict[str, list[UUID]]) -> Poli
     return PolicyChange(texts[before], texts[newest], state)
 
 
+def in_use(conn: Conn, policy: UUID) -> dict[str, Any] | None:
+    """The newest version of a policy that an approved checklist rests on. An address that only a
+    draft names is not followed yet, so nobody can move or stop the watch alone."""
+    return conn.execute(
+        """select w.label, w.effective_from, w.source_url from policy_version w
+           join checklist_item i on i.policy_version_id = w.id and not i.retired
+           join checklist_version v on v.id = i.version_id and v.state = 'approved'
+           where w.policy_id = %s and not exists (select from checklist_version n
+             where n.checklist_id = v.checklist_id and n.state = 'approved' and n.number > v.number)
+           order by w.fetched_at desc, w.id desc limit 1""",
+        [policy],
+    ).fetchone()
+
+
 def last_check(conn: Conn, checklist: UUID) -> dict[str, Any]:
     """When the page was last read, and whether the newest try worked."""
     row = conn.execute(
-        """select (select source_url from policy_version where policy_id = k.policy_id
-               order by fetched_at desc, id desc limit 1) as source_url,
-             (select max(checked_at) from policy_check
+        """select k.policy_id, (select max(checked_at) from policy_check
                where policy_id = k.policy_id and outcome <> 'failed') as read_at,
              (select outcome from policy_check where policy_id = k.policy_id
                order by checked_at desc, id desc limit 1) as outcome
@@ -116,6 +128,8 @@ def last_check(conn: Conn, checklist: UUID) -> dict[str, Any]:
     ).fetchone()
     assert row  # noqa: S101
     read_at: datetime | None = row["read_at"]
+    used = in_use(conn, row["policy_id"])
     return {
-        "source_url": row["source_url"], "read_at": read_at, "failed": row["outcome"] == "failed",
+        "source_url": used and used["source_url"], "read_at": read_at,
+        "failed": row["outcome"] == "failed",
     }  # fmt: skip

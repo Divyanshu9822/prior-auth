@@ -253,6 +253,38 @@ def test_a_page_that_cannot_be_read_is_reported(
     assert (ours["watched"], ours["failed"], ours["read_at"]) == (True, True, None)
 
 
+def test_a_draft_cannot_move_or_stop_the_watch(
+    desk: Desk, site: Any, checklist: str, owner: Any, signed_in: SignIn
+) -> None:
+    only_ours(owner)
+    client = signed_in("priya")
+    policy = {"label": "9", "effective_from": "2026-01-01", "source_url": "https://other.example/x"}
+    path = f"/api/checklists/{checklist}/drafts"
+    assert client.post(path, json={"policy": policy}).status_code == 201
+    draft = client.get(f"/api/checklists/{checklist}").json()["versions"][0]
+    rule = f"/api/checklist-rules/{draft['rules'][0]['id']}"
+    assert client.patch(rule, json=RULE).status_code == 204
+
+    def is_watched() -> bool:
+        checks = client.get("/api/policy-checks").json()
+        return next(bool(c["watched"]) for c in checks if c["checklist_id"] == checklist)
+
+    assert is_watched()
+    check_all(desk)
+    assert outcomes(owner) == ["changed"]
+    version = f"/api/checklist-versions/{draft['id']}"
+    owner.execute(
+        "update checklist_suggestion set state = 'rejected', decided_by = %s", [draft_author(owner)]
+    )
+    assert client.post(f"{version}/send").status_code == 204
+    assert signed_in("marcus").post(f"{version}/approve", json=START).status_code == 204
+    assert not is_watched()
+
+
+def draft_author(owner: Any) -> Any:
+    return owner.execute("select id from app_user where name = 'Priya Demo'").fetchone()["id"]
+
+
 def test_a_clinic_with_many_policies_reads_one_at_a_time(
     desk: Desk, site: Any, checklist: str, owner: Any
 ) -> None:

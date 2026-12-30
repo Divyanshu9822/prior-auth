@@ -9,7 +9,7 @@ from uuid import UUID
 from prior_auth.audit.chain import Entry, record
 from prior_auth.checklists.drafts import BY_HAND
 from prior_auth.db import Conn
-from prior_auth.policies.changes import newest_change
+from prior_auth.policies.changes import in_use, newest_change
 from prior_auth.policies.compare import changes_between, split_note
 from prior_auth.policies.pages import LicenseAsked, NotReadable, PolicyPage, fetch_page, watched
 from prior_auth.policies.suggest import Item, suggest
@@ -19,11 +19,6 @@ from prior_auth.worker.queue import Job, add_job
 
 PAUSE = 5.0
 TURNED_AWAY = (401, 403, 404, 429, 451)
-
-NEWEST = """
-select label, effective_from, source_url, content from policy_version
-where policy_id = %s order by fetched_at desc, id desc limit 1
-"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,7 +32,7 @@ class Found:
 def check_policy(desk: Desk, job: Job) -> None:
     policy = UUID(job.input["policy_id"])
     with desk.queue.reading(job) as conn:
-        known = conn.execute(NEWEST, [policy]).fetchone()
+        known = in_use(conn, policy)
         texts = conn.execute(
             "select content from policy_version where policy_id = %s and content <> %s "
             "order by fetched_at desc, id desc limit 1",
@@ -175,16 +170,17 @@ TASKS: dict[str, Task] = {
 def add_due(desk: Desk, conn: Conn, clinic: UUID) -> None:
     """Adds at most one page each time, so a clinic with many policies never hurries the site."""
     rows = conn.execute(
-        """select p.id, v.source_url, 'policy:' || p.id || ':' || current_date as key
-           from policy p join lateral (select source_url from policy_version where policy_id = p.id
-             order by fetched_at desc, id desc limit 1) v on true
+        """select p.id, 'policy:' || p.id || ':' || current_date as key
+           from policy p
            where p.clinic_id = %s
              and not exists (select from job where same_work_key = 'policy:' || p.id || ':' || current_date)
              and not exists (select from job where kind = 'check_policy' and state in ('waiting', 'running'))
            order by p.id""",
         [clinic],
     ).fetchall()
-    due = next((row for row in rows if watched(row["source_url"])), None)
+    due = next(
+        (r for r in rows if (used := in_use(conn, r["id"])) and watched(used["source_url"])), None
+    )
     if due and add_job(
         conn, "check_policy", due["key"], clinic_id=clinic, policy_id=str(due["id"])
     ):
