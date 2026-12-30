@@ -336,3 +336,20 @@ def test_pages_the_time_was_too_short_for_are_told(
     assert case.item("pain")["status"] == "could_not_check"
     assert case.item("pain")["looked_in"] == ["Visit, Nov 1, 2026", "Not read: Old, Jan 1, 2020"]
     assert case.one("select state from job where kind = 'find_proof'")["state"] == "done"
+
+
+def test_a_note_withdrawn_during_the_search_is_not_used(
+    case: Case, ai: FakeAi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    note = case.page("18 headache days")
+    ai.facts["headache_days"] = [days("18 headache days", 18)]
+    ask = ai.ask
+
+    def withdrawn(*args: Any, **details: Any) -> Answer:
+        case.owner.execute("update document set usable = 'entered_in_error' where id = %s", [note])
+        return ask(*args, **details)
+
+    monkeypatch.setattr(ai, "ask", withdrawn)
+    case.search()
+    assert case.quotes("headache_days") == []
+    assert case.item("headache_days")["status"] != "found"

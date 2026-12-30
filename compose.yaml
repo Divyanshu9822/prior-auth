@@ -112,17 +112,13 @@ services:
       migrate: { condition: service_completed_successfully }
       parser: { condition: service_healthy }
 
-  # Does the slow work: reads the EHR, asks the local AI and checks policy pages. It has its own way out,
-  # because the EHR and the policy pages are on other computers.
+  # Reads the EHR and checks policy pages. It has its own way out, because they are on other computers.
   worker:
     <<: *server
-    command: prior-auth work
+    command: prior-auth work outside
     environment:
       <<: *settings
       PRIOR_AUTH_EHR_URL: ${EHR_URL:-}
-      PRIOR_AUTH_AI_URL: ${AI_URL:-}
-      PRIOR_AUTH_AI_MODEL: ${AI_MODEL:-gemma-4-12b}
-      PRIOR_AUTH_AI_CONTEXT: ${AI_CONTEXT:-8192}
       PRIOR_AUTH_EHR_KIND: ${EHR_KIND:-oracle}
       PRIOR_AUTH_EHR_TOKEN_URL: ${EHR_TOKEN_URL:-}
       PRIOR_AUTH_EHR_CLIENT_ID: ${EHR_CLIENT_ID:-}
@@ -131,6 +127,22 @@ services:
       PRIOR_AUTH_EHR_PATIENTS: ${EHR_PATIENTS:-}
     # EHR_KEYS is a folder with private_key.pem, for an EHR that asks for a sign-in.
     volumes: [app-keys:/keys/app:ro, worker-keys:/keys/worker:ro, files:/data/files, "${EHR_KEYS:-ehr-keys}:/keys/ehr:ro"]
+    networks: [jobs, internet]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # Asks the local AI, one patient at a time. Apart from the worker, so a long record never holds it up.
+  searcher:
+    <<: *server
+    command: prior-auth work ai
+    environment:
+      <<: *settings
+      PRIOR_AUTH_AI_URL: ${AI_URL:-}
+      PRIOR_AUTH_AI_MODEL: ${AI_MODEL:-gemma-4-12b}
+      PRIOR_AUTH_AI_CONTEXT: ${AI_CONTEXT:-8192}
+    volumes: [app-keys:/keys/app:ro, worker-keys:/keys/worker:ro]
     networks: [jobs, internet]
     extra_hosts: ["host.docker.internal:host-gateway"]
     restart: unless-stopped

@@ -185,3 +185,22 @@ def test_a_worker_that_stopped_used_its_time(desk: Desk, job: dict[str, Any], ow
     assert desk.queue.claim()
     row = owner.execute("select time_used from job where same_work_key = 'k'").fetchone()
     assert row["time_used"] == timedelta(minutes=15)
+
+
+def test_a_long_reading_does_not_hold_up_the_search(settings: Settings, owner: Any) -> None:
+    owner.execute(
+        """insert into job (kind, same_work_key, clinic_id, patient_id, request_id)
+           select kind, kind, clinic_id, patient_id, id
+           from (select * from request limit 1) r, unnest(array['fetch_record', 'find_proof']) kind"""
+    )
+    for part, kind in (("ai", "find_proof"), ("outside", "fetch_record")):
+        desk = run.open_desk(settings, part)  # type: ignore[arg-type]
+        job = desk.queue.claim()
+        assert job
+        assert job.kind == kind
+        assert not desk.queue.claim()
+        desk.queue.pool.close()
+
+
+def test_every_kind_of_job_has_a_worker() -> None:
+    assert sorted([*run.PARTS["ai"], *run.PARTS["outside"]]) == sorted(run.TASKS)

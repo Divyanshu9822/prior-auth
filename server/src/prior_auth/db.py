@@ -34,5 +34,10 @@ def acting_as(pool: Pool, user_id: UUID) -> Iterator[Conn]:
         yield conn
 
 
+def lock_record(conn: Conn, patient_id: UUID | None) -> None:
+    """Until the transaction ends, no other job changes what is known from this patient's record."""
+    conn.execute("select pg_advisory_xact_lock(hashtextextended(%s, 0))", [f"ehr {patient_id}"])
+
+
 def become(conn: Conn, user_id: UUID) -> None:
     conn.execute("select set_config('app.user_id', %s, true)", [str(user_id)])

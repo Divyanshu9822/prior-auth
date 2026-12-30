@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from psycopg.types.json import Jsonb
 
-from prior_auth.db import Conn
+from prior_auth.db import Conn, lock_record
 from prior_auth.ehr.adapters import CODED, NOTES, Adapter, open_ehr
 from prior_auth.ehr.coded import TITLE, coded_page, is_mistake
 from prior_auth.ehr.fhir import Fhir, Found
@@ -236,9 +236,7 @@ def save_reading(desk: Desk, job: Job, reading: Reading) -> None:
     try:
         with desk.queue.saving(job) as conn:
             # Another job may have read the same patient in the meantime.
-            conn.execute(
-                "select pg_advisory_xact_lock(hashtextextended(%s, 0))", [f"ehr {job.patient_id}"]
-            )
+            lock_record(conn, job.patient_id)
             patient = load_patient(conn, job)
             work = Saving(desk, conn, job, patient)
             written = work.written

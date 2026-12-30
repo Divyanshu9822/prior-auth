@@ -15,6 +15,10 @@ from prior_auth.db import Conn, Pool
 
 log = logging.getLogger(__name__)
 
+# Two workers, so a long reading of the EHR never holds up the searches of the AI.
+OUTSIDE_KINDS = ("find_orders", "fetch_record", "check_policy")
+AI_KINDS = ("find_proof", "suggest_changes")
+
 # The clinic that used the least time in the last hour goes first, so neither many jobs nor slow ones block
 # the others. A job counts while it runs, and a worker that stopped halfway used its time too.
 # A job whose time ran out is taken over, because its worker stopped halfway.

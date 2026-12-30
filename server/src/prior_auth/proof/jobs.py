@@ -2,7 +2,7 @@
 
 from uuid import UUID, uuid4
 
-from prior_auth.db import Conn
+from prior_auth.db import Conn, lock_record
 from prior_auth.proof.asking import INSTRUCTIONS
 from prior_auth.proof.search import search
 from prior_auth.proof.store import Saver, lock_request, looked_in, open_items, pages_of
@@ -32,9 +32,13 @@ def find_proof(desk: Desk, job: Job) -> None:
     found = search(desk.ai, items, pages, desk.settings.ai_context) if items and pages else None
 
     with desk.queue.saving(job) as conn:
+        lock_record(conn, patient)
         if not lock_request(conn, request):
             desk.queue.finish(conn, job, "proof_no_longer_needed")
             return
+        # The EHR may have withdrawn a note while the AI was reading it.
+        usable = {page.document for page in pages_of(conn, patient)}
+        pages = [page for page in pages if page.document in usable]
         run = uuid4()
         if found:
             conn.execute(
@@ -50,6 +54,7 @@ def find_proof(desk: Desk, job: Job) -> None:
         for item in items:
             if item.id in still_open:
                 facts = found.facts.get(item.name, []) if found else []
+                facts = [fact for fact in facts if fact.page.document in usable]
                 saver.save(item, facts, pages, looked, gaps=gaps)
         move_on(conn, request)
         desk.queue.finish(conn, job, "proof_searched")

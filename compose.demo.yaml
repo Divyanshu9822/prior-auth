@@ -26,11 +26,16 @@ services:
   reader:
     extends: { file: compose.yaml, service: reader }
     environment: *demo
-  # Plays the EHR and the search from made-up answers. It has no way out to the internet.
+  # These two play the EHR and the search from made-up answers. They have no way out to the internet.
   worker:
     extends: { file: compose.yaml, service: worker }
     environment: *demo
     volumes: !override [app-keys:/keys/app:ro, worker-keys:/keys/worker:ro, files:/data/files]
+    networks: !override [jobs]
+    extra_hosts: !reset []
+  searcher:
+    extends: { file: compose.yaml, service: searcher }
+    environment: *demo
     networks: !override [jobs]
     extra_hosts: !reset []
   web:

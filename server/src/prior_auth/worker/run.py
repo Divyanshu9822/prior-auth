@@ -3,6 +3,7 @@
 import logging
 import time
 from collections.abc import Callable, Sequence
+from typing import Literal
 from uuid import UUID
 
 from prior_auth.ai.client import LocalAi
@@ -15,7 +16,7 @@ from prior_auth.policies import jobs as policies
 from prior_auth.proof import jobs as proof
 from prior_auth.upkeep import expiry
 from prior_auth.worker.desk import Desk, Task
-from prior_auth.worker.queue import ClaimLost, Job, Queue, enter
+from prior_auth.worker.queue import AI_KINDS, OUTSIDE_KINDS, ClaimLost, Job, Queue, enter
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +25,9 @@ LOOK_FOR_DUE_WORK_EVERY = 60
 LEASE_MINUTES = 15
 
 TASKS: dict[str, Task] = {**ehr.TASKS, **proof.TASKS, **policies.TASKS}
+type Part = Literal["all", "outside", "ai"]
+PARTS: dict[Part, Sequence[str]] = {"all": list(TASKS), "outside": OUTSIDE_KINDS, "ai": AI_KINDS}
+
 type AddDue = Callable[[Desk, Conn, UUID], None]
 DUE: Sequence[AddDue] = (ehr.add_due, policies.add_due, expiry.add_due)
 
@@ -79,20 +83,22 @@ def add_due_jobs(desk: Desk, due: Sequence[AddDue] = DUE) -> None:
                 add_due(desk, conn, clinic)
 
 
-def open_desk(settings: Settings) -> Desk:
+def open_desk(settings: Settings, part: Part = "all") -> Desk:
     pool = open_pool(settings.worker_database, 2)
     files = DiskFiles(settings.files_dir, settings.app_keys / "file_keys")
-    queue = Queue(pool, settings.history_key, list(TASKS), LEASE_MINUTES)
+    queue = Queue(pool, settings.history_key, list(PARTS[part]), LEASE_MINUTES)
     ai = LocalAi(settings.ai_url, settings.ai_model) if settings.ai_url else None
     return Desk(settings, queue, files, ai)
 
 
-def keep_working(settings: Settings) -> None:
+def keep_working(settings: Settings, part: Part) -> None:
     logging.basicConfig(level=logging.INFO)
-    desk, due = open_desk(settings), DUE
+    desk, due = open_desk(settings, part), DUE
     if settings.mode == "demo":
         # No EHR and no policy site, so nothing to look up on its own.
         desk, due = made_up(desk), (expiry.add_due,)
+    if part == "ai":
+        due = ()
     next_look = 0.0
     while True:
         try:
