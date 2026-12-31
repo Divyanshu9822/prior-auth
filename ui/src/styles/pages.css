@@ -283,6 +283,63 @@
 .settings {
   max-width: 560px;
 }
+.clinic .panel + .panel {
+  margin-top: 16px;
+}
+.connection-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.connection-name,
+.look-name {
+  font-weight: 600;
+}
+.connection-address,
+.connection-note,
+.look-time {
+  font-size: 13px;
+  line-height: 20px;
+}
+.connection-address {
+  overflow-wrap: anywhere;
+}
+.key-text {
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  line-height: 18px;
+  resize: vertical;
+}
+.part {
+  padding-left: 16px;
+  border-left: 2px solid var(--line);
+}
+.leave {
+  margin-left: auto;
+}
+.looks {
+  list-style: none;
+  border-block: 1px solid var(--line);
+}
+.looks:last-child {
+  margin-bottom: -12px;
+  border-bottom: 0;
+}
+.looks li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0 12px;
+  padding: 12px 0;
+}
+.looks li + li {
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 600px) {
+  .look-time {
+    grid-column: 2;
+  }
+}
 .settings fieldset {
   margin: 0;
   padding: 0;

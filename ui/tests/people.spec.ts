@@ -84,3 +84,89 @@ test("clinic settings are saved with the administrator's password", async ({ pag
   await page.getByRole("dialog").getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByText("Settings saved.").last()).toBeVisible();
 });
+
+test("an administrator tests the EHR connection", async ({ page }) => {
+  await signIn(page, "Alex Demo");
+  await page.getByRole("link", { name: "Clinic settings" }).click();
+  const section = page.getByRole("region", { name: "EHR connection" });
+  await expect(section.getByText("Simulated EHR")).toBeVisible();
+  await expect(section.getByText("never connects to a real one")).toBeVisible();
+  await section.getByRole("button", { name: "Test connection" }).click();
+  await expect(section.getByRole("status")).toHaveText("Connected");
+  await expect(section.getByText("The simulated EHR answered.")).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole("link", { name: "Account activity" }).click();
+  await expect(page.getByText("Tested the simulated EHR").first()).toBeVisible();
+});
+
+test("the demo shows the EHR form but never saves it", async ({ page }) => {
+  await signIn(page, "Alex Demo");
+  await page.getByRole("link", { name: "Clinic settings" }).click();
+  await page
+    .getByRole("region", { name: "EHR connection" })
+    .getByRole("button", { name: "Edit" })
+    .click();
+  const form = page.getByRole("region", { name: "Edit the EHR connection" });
+  await expect(form.getByText("never connects to a real EHR")).toBeVisible();
+  await expect(form.getByRole("button", { name: "Test and save" })).toBeDisabled();
+  await expectAccessible(page);
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("region", { name: "EHR connection" })).toBeVisible();
+});
+
+test("an administrator sets up an EHR", async ({ page }) => {
+  const nothing = {
+    kind: null,
+    address: "",
+    source: null,
+    status: "not_set_up",
+    testing: null,
+    testing_new: false,
+    test: null,
+    orders: null,
+    settings: null,
+    refused: null,
+    key: null,
+    has_server_connection: false,
+    hosts: [],
+  };
+  let now: object = nothing;
+  let sent: unknown;
+  await page.route("**/api/clinic/ehr", async (route) => {
+    if (route.request().method() !== "POST") return route.fulfill({ json: now });
+    sent = route.request().postDataJSON();
+    now = { ...now, testing: "waiting", testing_new: true };
+    return route.fulfill({ status: 202, json: { id: "1" } });
+  });
+  await page.route("**/api/clinic/ehr/key", (route) => {
+    const key = { created_at: "2026-12-31T10:00:00Z", public: { kty: "RSA", kid: "k-1" } };
+    now = { ...now, key };
+    return route.fulfill({ status: 201, json: key });
+  });
+  await signIn(page, "Alex Demo");
+  await page.getByRole("link", { name: "Clinic settings" }).click();
+  await page.getByRole("button", { name: "Set up" }).click();
+  const form = page.getByRole("region", { name: "Set up the EHR connection" });
+  await expect(form.getByRole("button", { name: "Test and save" })).toBeDisabled();
+  await form.getByRole("button", { name: "Create a key" }).click();
+  await expect(form.getByLabel("Public key")).toHaveValue(/"kid": "k-1"/);
+  await expectAccessible(page);
+  await form.getByLabel("EHR address").fill("https://ehr.example/r4");
+  await form.getByLabel("Client ID").fill("our-app");
+  await form.getByLabel("Sign-in address").fill("https://ehr.example/token");
+  await form.getByLabel("Patient IDs (optional)").fill("12, 34");
+  await form.getByRole("button", { name: "Test and save" }).click();
+  await page.getByLabel("Your password").fill("typed-here");
+  await page.getByRole("dialog").getByRole("button", { name: "Test and save" }).click();
+  const section = page.getByRole("region", { name: "EHR connection" });
+  await expect(section.getByRole("status")).toHaveText("Testing the new settings");
+  expect(sent).toEqual({
+    kind: "oracle",
+    url: "https://ehr.example/r4",
+    token_url: "https://ehr.example/token",
+    client_id: "our-app",
+    group: "",
+    patients: ["12", "34"],
+    confirm: "typed-here",
+  });
+});

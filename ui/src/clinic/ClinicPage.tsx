@@ -6,6 +6,7 @@ import { api, messageOf } from "../shared/api";
 import { Field } from "../shared/Field";
 import { Notice } from "../shared/Notice";
 import { useToast } from "../shared/Toast";
+import { EhrConnection } from "./EhrConnection";
 
 interface Clinic {
   name: string;
@@ -21,7 +22,7 @@ export function ClinicPage() {
     queryFn: () => api<Clinic>("GET", "/clinic"),
   });
   return (
-    <div className="page-body">
+    <div className="page-body clinic">
       <div className="page-head">
         <div>
           <h1>Clinic settings</h1>
@@ -30,6 +31,7 @@ export function ClinicPage() {
       </div>
       {clinic.isError && <Notice tone="bad">{messageOf(clinic.error)}</Notice>}
       {clinic.data && <SettingsForm key={JSON.stringify(clinic.data)} now={clinic.data} />}
+      <EhrConnection />
     </div>
   );
 }

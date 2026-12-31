@@ -52,6 +52,19 @@ const ACTIONS: Record<string, Words> = {
   confirm_password: () => "Confirmed their password",
   clinic_set_up: (_, who) => `Set up the clinic${to(who)}`,
   clinic_settings_changed: () => "Changed the clinic settings",
+  ehr_test_asked: () => "Asked for a test of the EHR connection",
+  ehr_key_made: () => "Made a new key for signing in to the EHR",
+  ehr_change_asked: () => "Entered new settings for the EHR connection",
+  ehr_connected: () => "Tested the new EHR settings. They work and are in use now.",
+  ehr_refused: (outcome) =>
+    `Tested the new EHR settings. They were not used. ${EHR_REFUSED[outcome ?? ""] ?? ""}`.trim(),
+  ehr_disconnected: () => "Disconnected the EHR",
+  patients_unlinked: (count) =>
+    `The EHR changed, so ${count} ${count === "1" ? "patient is" : "patients are"} matched again by record number, name and birth date`,
+  test_ehr_started: () => "Began testing the EHR connection",
+  test_ehr_failed: () => "Could not finish the test of the EHR connection, will try again",
+  test_ehr_given_up: () => "Could not finish the test of the EHR connection",
+  ehr_tested: (outcome) => EHR_TESTED[outcome ?? ""] ?? "Tested the EHR connection",
   old_sign_ins_removed: () => "Removed old sign-ins and links",
   patient_removal_started: () => "Began deleting an old patient record",
   patient_removed: () => "Deleted an old patient record",
@@ -73,7 +86,9 @@ const ACTIONS: Record<string, Words> = {
   find_orders_failed: () => "Could not look for new orders, will try again",
   find_orders_given_up: () => "Could not look for new orders",
   orders_checked: (how, _, count) =>
-    `${how === "all" ? "Checked the EHR for new orders" : "Checked part of the EHR for new orders"}${amount(count, "new request")}`,
+    how === "none"
+      ? "Could not check for new orders, because the EHR did not answer"
+      : `${how === "all" ? "Checked the EHR for new orders" : "Checked part of the EHR for new orders"}${amount(count, "new request")}`,
   request_found: () => "Started a request for an order in the EHR",
   approval_needed: () => "Confirmed that approval is needed",
   new_notes_asked: () => "Asked for a new search of the record",
@@ -158,6 +173,29 @@ const ACTIONS: Record<string, Words> = {
   date_changed: () => "Changed the treatment date",
   closed: (why) => `Closed the request: ${CLOSED[why ?? ""] ?? why}`,
   decided: (outcome) => `Recorded the decision: ${outcome?.replaceAll("_", " ")}`,
+};
+
+const EHR_TESTED: Record<string, string> = {
+  connected: "Tested the EHR connection. The app read from the EHR.",
+  answered: "Tested the EHR connection. The EHR answered, with nothing to read yet.",
+  simulated: "Tested the simulated EHR",
+  no_answer: "Tested the EHR connection. The EHR did not answer.",
+  sign_in_failed: "Tested the EHR connection. The EHR refused the sign-in.",
+  no_access: "Tested the EHR connection. The EHR did not allow the read.",
+  not_fhir: "Tested the EHR connection. The address is not a FHIR R4 server.",
+  read_failed: "Tested the EHR connection. The read failed.",
+  settings_wrong: "Tested the EHR connection. The settings are not right.",
+  not_allowed: "Tested the EHR connection. This server may not connect to that address.",
+};
+
+const EHR_REFUSED: Record<string, string> = {
+  no_answer: "The EHR did not answer.",
+  sign_in_failed: "The EHR refused the sign-in.",
+  no_access: "The EHR did not allow the read.",
+  not_fhir: "The address is not a FHIR R4 server.",
+  read_failed: "The read failed.",
+  settings_wrong: "The settings are not right.",
+  not_allowed: "This server may not connect to that address.",
 };
 
 const POLICY_CHECKED: Record<string, string> = {
