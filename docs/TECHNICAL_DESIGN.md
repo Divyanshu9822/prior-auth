@@ -72,7 +72,8 @@ Retrieving a record and searching it can take minutes. These jobs are queued in 
 | No late overwrites | A worker that lost its claim cannot save a result |
 | Automatic retries | Up to 3 attempts, with a longer wait each time. After that, the team is notified and can continue manually. |
 | Correct order | The proof search starts only after all of the patient's new files are read |
-| Fair scheduling | The clinic that used the least processing time in the last hour goes first |
+| Fair scheduling | The clinic that used the least processing time in the last hour goes first. |
+| No waiting for a test | A test of the EHR connection runs next to the other work, not in line behind it |
 
 Jobs hold ids only, never patient details. Progress is visible on every page.
 

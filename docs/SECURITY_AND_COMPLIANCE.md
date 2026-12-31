@@ -75,6 +75,10 @@ Technical logs are kept separately and contain no patient details.
 - **Incoming files** are opened in an isolated component. A page that names another patient is set aside.
 - **The AI model** runs on the clinic's own network. Public addresses are refused.
 - **EHR access** is read-only, and connections to other computers require HTTPS.
+- **The EHR connection** is set up by an administrator, with their password. New settings are used only after a test, which keeps nothing it reads.
+- **The EHR's private key** is created by the app and stored encrypted. It is never shown, and the web API cannot read it back from the database.
+- **EHR addresses** inside the clinic's network are refused unless the server's owner lists them in `EHR_HOSTS`.
+- **After a change of EHR**, every patient is matched again by record number, name, and birth date, because the same ID can belong to someone else in another EHR.
 - **Web addresses, tab titles, and error messages** never show a name, date of birth, or record number.
 - **Retention** is set by each clinic. Patient data past that period is deleted, and the audit trail stays, without names.
 

@@ -24,7 +24,7 @@ Two supporting components are not shown. A **clean-up** service applies the clin
 Each component has only the access its job requires, so a problem in one does not spread to the others.
 
 - **Incoming files are opened in isolation.** A PDF or scan can carry harmful content, so the parser has no network, no credentials, and no access to stored files.
-- **Only two components can connect to outside systems.** The worker reaches the EHR and policy pages. The searcher reaches the AI model. The API and the database cannot.
+- **Only two components can connect to outside systems.** The worker reaches the EHR and policy pages. The searcher reaches the AI model. The API and the database cannot, so even the **Test connection** button asks the worker.
 - **Long tasks run in the background.** Reading a record can take minutes, and users keep working in the meantime.
 - **AI search runs separately from EHR work.** One long record never delays new orders.
 

@@ -23,11 +23,12 @@ The cost is more code for simple reads and writes, and a wrong column name is ca
 
 ![Rules hold policies and versioned checklists. A patient has requests and documents. A request has item results, proof, doctor questions, packages, one submission and one decision.](media/database.svg)
 
-The schema has 29 tables in six groups. The diagram shows key columns only.
+The schema has 31 tables in seven groups. The diagram shows key columns only.
 
 | Group | Tables | What they hold |
 |---|---|---|
 | **People** | `clinic`, `closed_day`, `app_user`, `user_role`, `session`, `password_link` | Clinics, users, roles, and sessions |
+| **EHR** | `ehr_connection`, `ehr_key` | Each clinic's connection to its EHR, and the sealed keys for signing in |
 | **Rules** | `policy`, `policy_version`, `policy_check`, `checklist`, `checklist_version`, `checklist_item`, `checklist_suggestion` | Payer policies and checklists, with every version |
 | **Records** | `patient`, `stored_file`, `document`, `document_page` | Patients and their documents |
 | **Requests** | `request`, `item_result`, `proof`, `doctor_question`, `doctor_question_item`, `package`, `submission`, `decision` | Each request, from the first search to the payer's decision |
@@ -52,6 +53,7 @@ The schema has 29 tables in six groups. The diagram shows key columns only.
 | **Rules are stored as data** | Clinics can add treatments without a software release |
 | **The database works out when an approval ends** | The date comes from the checklist, which prevents typing errors |
 | **Password links are stored only as a hash** | Reading the table does not reveal a working link |
+| **EHR settings never change in place** | New settings are a new row, used only after their test. The earlier row shows what was used before. |
 | **Files stay outside the database** | The table holds a random name and a checksum, and the file itself is encrypted |
 
 ## Rules the database enforces

@@ -63,10 +63,17 @@ Both connections are optional. Without an EHR, files are uploaded manually. With
 <details>
 <summary><b>Connect an EHR</b></summary>
 
-Add these settings to a `.env` file next to `compose.yaml`, then restart the app.
+The administrator opens **Clinic settings**, selects **Set up**, and enters the EHR's address. For a hospital's own EHR, the app creates a key. Give its public half to the EHR's team, and enter the client ID and sign-in address they send back.
+
+New settings are tested first and used only if the test works. Each change needs the administrator's password and is recorded in the activity log.
+
+<img src="docs/media/ehr-connection.webp" width="560" alt="The EHR connection in Clinic settings, connected to Oracle Health's public sandbox, with the last test and buttons to edit and test it.">
+
+The connection can also be set on the server. Add these settings to a `.env` file next to `compose.yaml`, then run `docker compose up -d`. A connection set up on the screen is used first.
 
 | Setting | Description |
 |---|---|
+| `EHR_HOSTS` | The only hosts the app may connect to from the screen, with commas. If empty, any public address is allowed and private ones are refused. |
 | `EHR_URL` | The FHIR R4 address |
 | `EHR_KIND` | `oracle` for Oracle Health, `standard` for others that follow US Core |
 | `EHR_TOKEN_URL`, `EHR_CLIENT_ID`, `EHR_KEY_ID` | Sign-in details from the EHR's developer portal |
