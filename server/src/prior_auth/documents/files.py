@@ -11,10 +11,7 @@ from pathlib import Path
 from typing import Protocol
 from uuid import UUID
 
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-
-FORMAT = b"\x01"
-NONCE_BYTES = 12
+from prior_auth.sealing import Sealer
 
 
 class FileStore(Protocol):
@@ -29,20 +26,14 @@ class FileStore(Protocol):
 
 class DiskFiles:
     def __init__(self, folder: Path, key_file: Path) -> None:
-        """The key file has one "name key" pair per line. The last one is used for new files."""
-        self.folder = folder
-        self.keys: dict[str, AESGCM] = {}
-        for line in key_file.read_text().splitlines():
-            name, key = line.split()
-            self.keys[name] = AESGCM(bytes.fromhex(key))
-            self.key_name = name
+        self.folder, self.sealer = folder, Sealer(key_file)
+        self.key_name = self.sealer.key_name
 
     def _path(self, name: UUID) -> Path:
         return self.folder / name.hex[:2] / name.hex
 
     def save(self, name: UUID, content: bytes) -> None:
-        nonce = os.urandom(NONCE_BYTES)
-        sealed = FORMAT + nonce + self.keys[self.key_name].encrypt(nonce, content, name.bytes)
+        sealed = self.sealer.seal(content, name.bytes)
         path = self._path(name)
         path.parent.mkdir(parents=True, exist_ok=True)
         draft = path.with_suffix(".new")
@@ -54,11 +45,7 @@ class DiskFiles:
 
     def read(self, name: UUID, key_name: str, sha256: bytes) -> bytes:
         """The checksum comes from the database, so a file swapped on disk is never used."""
-        sealed = self._path(name).read_bytes()
-        if sealed[:1] != FORMAT:
-            raise ValueError("Unknown file format")
-        nonce, body = sealed[1 : 1 + NONCE_BYTES], sealed[1 + NONCE_BYTES :]
-        content = self.keys[key_name].decrypt(nonce, body, name.bytes)
+        content = self.sealer.open(self._path(name).read_bytes(), key_name, name.bytes)
         if hashlib.sha256(content).digest() != sha256:
             raise ValueError("The file is not the one that was saved")
         return content
