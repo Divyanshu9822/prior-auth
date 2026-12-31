@@ -93,8 +93,7 @@ def test_a_next_page_that_loops_ends(ehr: FakeEhr, monkeypatch: Any) -> None:
 
 def test_the_token_is_signed_and_reused(tmp_path: Path, monkeypatch: Any) -> None:
     key = generate_private_key(65537, 2048)
-    file = tmp_path / "key.pem"
-    file.write_bytes(key.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()))
+    pem = key.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption())
     sent: list[bytes] = []
 
     def answer(url: str, **options: Any) -> Any:
@@ -103,7 +102,7 @@ def test_the_token_is_signed_and_reused(tmp_path: Path, monkeypatch: Any) -> Non
 
     monkeypatch.setattr(sign_in, "fetch_json", answer)
     token = sign_in.SystemToken(
-        "https://ehr.example/token", "app", file, "k1", "system/Patient.read"
+        "https://ehr.example/token", "app", pem, "k1", "system/Patient.read"
     )
     assert [token(), token()] == ["t1", "t1"]
     assert len(sent) == 1

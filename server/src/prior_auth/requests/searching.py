@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, HTTPException
 from pydantic import Field
 
-from prior_auth.api.context import Person, Services, Shared, note
+from prior_auth.api.context import Person, Services, Shared, note, reads_ehr
 from prior_auth.db import Conn, acting_as
 from prior_auth.requests.review import BEING_WORKED_ON, patient_of, still_working
 from prior_auth.requests.review_routes import Seen, Specialist, show
@@ -31,8 +31,9 @@ def start_search(
 ) -> bool:
     """Reads the EHR first when there is one. The search for proof follows it."""
     settings = shared.settings
-    kind = "fetch_record" if settings.reads_ehr else "find_proof"
-    return (settings.reads_ehr or settings.searches) and add_job(
+    has_ehr = reads_ehr(conn, settings)
+    kind = "fetch_record" if has_ehr else "find_proof"
+    return (has_ehr or settings.searches) and add_job(
         conn, kind, f"{kind}:{request}:{uuid4()}", clinic_id=person.clinic_id,
         patient_id=patient, request_id=request, **details,
     )  # fmt: skip
@@ -61,9 +62,9 @@ def progress(request_id: UUID, shared: Shared, person: Staff) -> dict[str, bool]
 @router.post("/requests/{request_id}/look-again")
 def look_again(request_id: UUID, sent: Look, shared: Shared, person: Specialist) -> dict[str, Any]:
     """For a doctor's new note, and for a record that could not be read or searched the first time."""
-    if not (shared.settings.reads_ehr or shared.settings.searches):
-        raise HTTPException(409, "No EHR or AI is connected. Add the note as a file.")
     with acting_as(shared.pool, person.id) as conn:
+        if not (shared.settings.searches or reads_ehr(conn, shared.settings)):
+            raise HTTPException(409, "No EHR or AI is connected. Add the note as a file.")
         patient = patient_of(conn, request_id)
         current = conn.execute(
             "select status from request where id = %s and version = %s for update",

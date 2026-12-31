@@ -5,7 +5,6 @@ import base64
 import json
 import time
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 from uuid import uuid4
@@ -40,14 +39,15 @@ class SystemToken:
     """Asks for a new token shortly before the old one runs out."""
 
     def __init__(
-        self, url: str, client_id: str, key_file: Path, key_id: str, scopes: str
+        self, url: str, client_id: str, key_file: bytes, key_id: str, scopes: str,
+        may_connect: Callable[[str], bool] = lambda address: True,
     ) -> None:  # fmt: skip
         check_encrypted(url, "EHR's sign-in")
-        key = load_pem_private_key(key_file.read_bytes(), None)
+        key = load_pem_private_key(key_file, None)
         if not isinstance(key, RSAPrivateKey):
             raise ValueError("The EHR key must be an RSA key.")
         self.url, self.client_id, self.key, self.key_id = url, client_id, key, key_id
-        self.scopes = scopes
+        self.scopes, self.may_connect = scopes, may_connect
         self.token, self.good_until = "", 0.0
 
     def __call__(self) -> str:
@@ -66,6 +66,7 @@ class SystemToken:
             self.url,
             most=100_000,
             seconds=30,
+            allowed=self.may_connect,
             headers={
                 "Content-Type": "application/x-www-form-urlencoded",
                 "Accept": "application/json",
@@ -80,10 +81,3 @@ class SystemToken:
         if not token.isascii() or not token.isprintable():
             raise NoAnswer("the EHR gave no token", 0)
         self.token, self.good_until = token, time.monotonic() + max(lasts - EARLY, 0)
-
-
-def token_from(
-    url: str, client_id: str, key_file: Path, key_id: str, scopes: str
-) -> Callable[[], str] | None:
-    """Open test servers need no token."""
-    return SystemToken(url, client_id, key_file, key_id, scopes) if url else None

@@ -16,6 +16,7 @@ from prior_auth.api.uploads import Uploads
 from prior_auth.audit import routes as activity
 from prior_auth.checklists import library
 from prior_auth.checklists import routes as checklists
+from prior_auth.clinics import ehr as clinic_ehr
 from prior_auth.clinics import routes as clinics
 from prior_auth.config import Settings
 from prior_auth.db import nobody, open_pool
@@ -110,6 +111,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         sign_in_routes,
         people,
         clinics,
+        clinic_ehr,
         requests,
         background,
         starting,

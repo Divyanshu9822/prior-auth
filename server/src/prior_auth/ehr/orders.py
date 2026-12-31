@@ -8,12 +8,14 @@ from zoneinfo import ZoneInfo
 
 import psycopg
 
-from prior_auth.audit.chain import Entry, record
+from prior_auth.audit.chain import Entry, Result, record
 from prior_auth.db import Conn
 from prior_auth.ehr.adapters import ORDERS, Adapter, open_ehr
+from prior_auth.ehr.changing import begin, check_unchanged
 from prior_auth.ehr.coverage import clearly_covers
 from prior_auth.ehr.fhir import Fhir, Found, Row, has_id, row_of, rows_of
 from prior_auth.ehr.people import is_same_person
+from prior_auth.ehr.source import Ehr, in_use
 from prior_auth.ehr.words import codes, day, names, record_number
 from prior_auth.web import NoAnswer
 from prior_auth.worker.desk import Desk
@@ -45,15 +47,18 @@ class Order:
 
 def add_due(desk: Desk, conn: Conn, clinic: UUID) -> None:
     """Once an hour, for a clinic that said which order codes to look for."""
-    if not desk.settings.ehr_url:
+    ehr = in_use(conn, desk.settings)
+    if not ehr:
         return
-    key = f"orders:{clinic}:{datetime.now(UTC):%Y-%m-%dT%H}"
+    key = f"orders:{clinic}:{ehr.id}:{datetime.now(UTC):%Y-%m-%dT%H}"
     due = conn.execute(
         """select from checklist where order_codes <> '{}'
              and not exists (select from job where same_work_key = %s) limit 1""",
         [key],
     ).fetchone()
-    if due is not None and add_job(conn, "find_orders", key, clinic_id=clinic):
+    if due is not None and add_job(
+        conn, "find_orders", key, clinic_id=clinic, connection=ehr.id, address=ehr.address
+    ):
         entry = Entry(area="request", action="order_check_due", clinic_id=clinic, actor_kind="job")
         record(conn, desk.queue.history_key, entry)
 
@@ -74,17 +79,17 @@ def _patient_id(row: Row) -> str:
     return str(row_of(row.get("subject")).get("reference") or "").rpartition("Patient/")[2]
 
 
-def _patients(desk: Desk, fhir: Fhir, known: list[str]) -> tuple[list[str], bool]:
+def _patients(ehr: Ehr, fhir: Fhir, known: list[str]) -> tuple[list[str], bool]:
     """For an EHR that lists orders only per patient: a list kept in the EHR, and everyone we know."""
     listed, complete = list(known), True
-    if group := desk.settings.ehr_group:
+    if group := ehr.group:
         try:
             members = rows_of(fhir.read("Group", group).get("member"))
         except NoAnswer:
             members, complete = [], False
         entities = [str(row_of(m.get("entity")).get("reference") or "") for m in members]
         listed += [ref.rpartition("Patient/")[2] for ref in entities if "Patient/" in ref]
-    listed += [p for p in desk.settings.ehr_patients.split(",") if p.strip()]
+    listed += ehr.patients
     return sorted({p.strip() for p in listed if p.strip()}), complete
 
 
@@ -283,7 +288,8 @@ class Starting:
 
 
 def find_orders(desk: Desk, job: Job) -> None:
-    fhir, adapter = open_ehr(desk.settings)
+    ehr = begin(desk, job)
+    fhir, adapter = open_ehr(ehr)
     with desk.queue.reading(job) as conn:
         checklists = _checklists(conn)
         clinic = conn.execute("select time_zone from clinic").fetchone()
@@ -297,12 +303,13 @@ def find_orders(desk: Desk, job: Job) -> None:
     zone = ZoneInfo(clinic["time_zone"] if clinic else "UTC")
     search = Search(fhir, adapter, checklists, zone)
     if adapter.orders_need_patient:
-        patients, search.complete = _patients(desk, fhir, [row["ehr_id"] for row in people])
+        patients, search.complete = _patients(ehr, fhir, [row["ehr_id"] for row in people])
         rows = search.by_patient(patients)
     else:
         rows = search.by_code()
     orders = search.orders(rows, known)
     with desk.queue.saving(job) as conn:
+        check_unchanged(conn, ehr)
         work = Starting(conn, job, search.today)
         for order in orders:
             # One order the database refuses must not hide the others.
@@ -314,5 +321,7 @@ def find_orders(desk: Desk, job: Job) -> None:
         for started in work.started:
             desk.queue.note(conn, started, "request_found")
         complete = search.complete and not work.skipped
-        action = f"orders_checked:{'all' if complete else 'part'}:{len(work.started)}"
-        desk.queue.finish(conn, job, action, "ok" if complete else "failed")
+        outcome = "all" if complete else "part" if fhir.answers else "none"
+        action = f"orders_checked:{outcome}:{len(work.started)}"
+        result: Result = "ok" if complete else "failed"
+        desk.queue.finish(conn, job, action, result, outcome=outcome)

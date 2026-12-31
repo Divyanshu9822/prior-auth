@@ -48,6 +48,7 @@ class FakeEhr:
     def __init__(self, *, orders_need_patient: bool = False, token: str | None = None) -> None:
         self.orders_need_patient, self.token = orders_need_patient, token
         self.broken: set[str] = set()
+        self.version = "4.0.1"
         self.rows: dict[str, list[Row]] = {}
         self.files: dict[str, tuple[str, bytes]] = {}
         self.asked: list[tuple[str, str]] = []
@@ -247,6 +248,10 @@ def handler_for(ehr: FakeEhr) -> type[BaseHTTPRequestHandler]:
             kind, _, record = parts.path.removeprefix("/fhir/r4/").partition("/")
             if kind in ehr.broken:
                 return self.send(503, {})
+            if kind == "metadata":
+                return self.send(
+                    200, {"resourceType": "CapabilityStatement", "fhirVersion": ehr.version}
+                )
             if kind == "Binary" and record in ehr.files:
                 media, content = ehr.files[record]
                 return self.reply(200, media, content)

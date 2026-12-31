@@ -63,6 +63,9 @@ class Fhir:
         self.base, self.token, self.waits = base.rstrip("/"), token, waits
         self.until = time.monotonic() + MOST_SECONDS
         self.room = MOST_BYTES
+        # How often the EHR really answered, to tell a part from nothing at all.
+        self.answers = 0
+        self.may_connect: Callable[[str], bool] = lambda address: True
 
     @property
     def out_of_time(self) -> bool:
@@ -120,13 +123,29 @@ class Fhir:
                 most=most,
                 seconds=SECONDS,
                 headers=self._headers("application/fhir+json"),
+                allowed=self.may_connect,
             )
         )
         self.room -= len(content)
         answer = read_json(content)
         if not isinstance(answer, dict):
             raise NoAnswer("not a FHIR record", 0)
+        self.answers += 1
         return answer
+
+    def about(self) -> Row:
+        """What the EHR says about itself, such as its FHIR version."""
+        return self._get("metadata")
+
+    def _page(self, url: str) -> Row:
+        page = self._get(url)
+        if page.get("resourceType") != "Bundle":
+            raise NoAnswer("not a list of results", 0)
+        return page
+
+    def first_page(self, kind: str, wanted: Mapping[str, str]) -> Row:
+        """Unlike a search, it says why it failed."""
+        return self._page(f"{kind}?{urlencode(wanted)}")
 
     def read(self, kind: str, record: str) -> Row:
         row = self._get(f"{kind}/{quote(record, safe='')}")
@@ -145,9 +164,7 @@ class Fhir:
                 break
             seen.add(url)
             try:
-                page = self._get(url)
-                if page.get("resourceType") != "Bundle":
-                    raise NoAnswer("not a list of results", 0)
+                page = self._page(url)
             except NoAnswer:
                 found.complete = False
                 break
@@ -163,5 +180,7 @@ class Fhir:
         full = self.inside(url)
         headers = self._headers(kind or "*/*")
         return self._patiently(
-            lambda: fetch(full, most=LARGEST_FILE, seconds=SECONDS, headers=headers)
+            lambda: fetch(
+                full, most=LARGEST_FILE, seconds=SECONDS, headers=headers, allowed=self.may_connect
+            )
         )

@@ -22,6 +22,13 @@ class NoAnswer(Exception):
         self.status = status
 
 
+class NotAllowed(NoAnswer):
+    """Nothing was sent, because the address is not one we may use."""
+
+    def __init__(self, why: str) -> None:
+        super().__init__(why, 0)
+
+
 def check_encrypted(url: str, what: str) -> None:
     """Patient data may cross a network only encrypted. Plain http is for a server on this computer."""
     parts = urlsplit(url)
@@ -108,7 +115,7 @@ def fetch(
         port = parts.port or (443 if parts.scheme == "https" else 80)
         with _connect(parts.hostname, port, until) as link:
             if not allowed(link.getpeername()[0]):
-                raise NoAnswer("the address is not allowed", 0)
+                raise NotAllowed("the address is not allowed")
             with _cut_off(link, until):
                 found = _ask(parts, link, most, headers or {}, body)
     except (OSError, HTTPException, ValueError) as error:

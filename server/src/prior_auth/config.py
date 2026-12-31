@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     # Where to look for orders when the EHR lists them only per patient: a FHIR Group, or ids with commas.
     ehr_group: str = ""
     ehr_patients: str = ""
+    # The only hosts an administrator may connect to on the screen, with commas. Empty means any public one.
+    ehr_hosts: str = ""
     ai_model: str = "gemma-4-12b"
     # How many tokens the AI server holds at once. Longer records are read in parts.
     ai_context: int = Field(8192, ge=4096)

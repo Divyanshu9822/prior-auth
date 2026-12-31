@@ -14,7 +14,9 @@ from prior_auth.api.context import (
     Source,
     Token,
     find_person,
+    reads_ehr,
 )
+from prior_auth.db import acting_as
 from prior_auth.demo.people import DEMO_PASSWORD, PEOPLE
 
 router = APIRouter(tags=["sign in"])
@@ -56,7 +58,8 @@ def who_am_i(shared: Shared, source: Source, token: Token = None) -> dict[str, o
     answer: dict[str, object] = {"mode": settings.mode, "person": None}
     if person:
         answer["person"] = describe(person)
-        answer |= {"reads_ehr": settings.reads_ehr, "searches": settings.searches}
+        with acting_as(shared.pool, person.id) as conn:
+            answer |= {"reads_ehr": reads_ehr(conn, settings), "searches": settings.searches}
     elif settings.mode == "demo":
         answer["demo"] = {
             "password": DEMO_PASSWORD,

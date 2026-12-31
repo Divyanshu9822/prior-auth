@@ -50,6 +50,14 @@ class Person:
         return moment.astimezone(ZoneInfo(self.time_zone)).date()
 
 
+def reads_ehr(conn: Conn, settings: Settings) -> bool:
+    """Whether this person's clinic has an EHR, set up on the screen or on the server."""
+    if settings.reads_ehr:
+        return True
+    row = conn.execute("select has_ehr() as found").fetchone()
+    return bool(row and row["found"])
+
+
 def services(request: Request) -> Services:
     found: Services = request.app.state.services
     return found

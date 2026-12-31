@@ -203,4 +203,6 @@ def test_a_long_reading_does_not_hold_up_the_search(settings: Settings, owner: A
 
 
 def test_every_kind_of_job_has_a_worker() -> None:
-    assert sorted([*run.PARTS["ai"], *run.PARTS["outside"]]) == sorted(run.TASKS)
+    assert sorted([*run.PARTS["ai"], *run.PARTS["outside"], *run.PARTS["test"]]) == sorted(
+        run.TASKS
+    )

@@ -18,6 +18,8 @@ log = logging.getLogger(__name__)
 # Two workers, so a long reading of the EHR never holds up the searches of the AI.
 OUTSIDE_KINDS = ("find_orders", "fetch_record", "check_policy")
 AI_KINDS = ("find_proof", "suggest_changes")
+# A person waits for this one, so it never stands in line behind a long reading.
+TEST_KINDS = ("test_ehr",)
 
 # The clinic that used the least time in the last hour goes first, so neither many jobs nor slow ones block
 # the others. A job counts while it runs, and a worker that stopped halfway used its time too.
@@ -71,6 +73,8 @@ class Job:
 
     @property
     def area(self) -> Area:
+        if self.kind == "test_ehr":
+            return "account"
         return "checklist" if self.kind in ("check_policy", "suggest_changes") else "request"
 
 
@@ -139,18 +143,23 @@ class Queue:
                 raise ClaimLost
             yield conn
 
-    def _end(self, conn: Conn, job: Job, state: str, why: str | None = None) -> None:
+    def _end(
+        self, conn: Conn, job: Job, state: str, why: str | None = None, outcome: str | None = None
+    ) -> None:  # fmt: skip
         """Uses the clock, because now() is when the saving began."""
         conn.execute(
             """update job set state = %s, claim = null, lease_until = null, error_code = coalesce(%s, error_code),
+                 outcome = %s,
                  ended_at = clock_timestamp(), time_used = time_used + (clock_timestamp() - started_at),
                  run_after = now() + attempt * interval '10 seconds' where id = %s""",
-            [state, why, job.id],
+            [state, why, outcome, job.id],
         )
 
-    def finish(self, conn: Conn, job: Job, action: str, result: Result = "ok") -> None:
+    def finish(
+        self, conn: Conn, job: Job, action: str, result: Result = "ok", *, outcome: str | None = None
+    ) -> None:  # fmt: skip
         """Call last inside `saving`."""
-        self._end(conn, job, "done")
+        self._end(conn, job, "done", outcome=outcome)
         self.note(conn, job, action, result)
 
     def try_later(self, job: Job, why: str) -> None:

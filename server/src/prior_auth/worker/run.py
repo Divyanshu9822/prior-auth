@@ -3,6 +3,7 @@
 import logging
 import time
 from collections.abc import Callable, Sequence
+from threading import Thread
 from typing import Literal
 from uuid import UUID
 
@@ -16,7 +17,15 @@ from prior_auth.policies import jobs as policies
 from prior_auth.proof import jobs as proof
 from prior_auth.upkeep import expiry
 from prior_auth.worker.desk import Desk, Task
-from prior_auth.worker.queue import AI_KINDS, OUTSIDE_KINDS, ClaimLost, Job, Queue, enter
+from prior_auth.worker.queue import (
+    AI_KINDS,
+    OUTSIDE_KINDS,
+    TEST_KINDS,
+    ClaimLost,
+    Job,
+    Queue,
+    enter,
+)
 
 log = logging.getLogger(__name__)
 
@@ -25,8 +34,10 @@ LOOK_FOR_DUE_WORK_EVERY = 60
 LEASE_MINUTES = 15
 
 TASKS: dict[str, Task] = {**ehr.TASKS, **proof.TASKS, **policies.TASKS}
-type Part = Literal["all", "outside", "ai"]
-PARTS: dict[Part, Sequence[str]] = {"all": list(TASKS), "outside": OUTSIDE_KINDS, "ai": AI_KINDS}
+type Part = Literal["all", "outside", "ai", "test"]
+PARTS: dict[Part, Sequence[str]] = {
+    "all": list(TASKS), "outside": OUTSIDE_KINDS, "ai": AI_KINDS, "test": TEST_KINDS,
+}  # fmt: skip
 
 type AddDue = Callable[[Desk, Conn, UUID], None]
 DUE: Sequence[AddDue] = (ehr.add_due, policies.add_due, expiry.add_due)
@@ -93,11 +104,14 @@ def open_desk(settings: Settings, part: Part = "all") -> Desk:
 
 def keep_working(settings: Settings, part: Part) -> None:
     logging.basicConfig(level=logging.INFO)
+    if part == "outside":
+        # Next to it, because only this worker can reach the EHR.
+        Thread(target=keep_working, args=(settings, "test"), daemon=True).start()
     desk, due = open_desk(settings, part), DUE
     if settings.mode == "demo":
         # No EHR and no policy site, so nothing to look up on its own.
         desk, due = made_up(desk), (expiry.add_due,)
-    if part == "ai":
+    if part in ("ai", "test"):
         due = ()
     next_look = 0.0
     while True:

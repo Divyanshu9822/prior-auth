@@ -71,8 +71,10 @@ services:
     <<: *server
     environment:
       <<: *settings
-      # Only to know which steps to offer. The worker is the one that connects.
+      # Only to know which steps to offer and what to show. The worker is the one that connects.
       PRIOR_AUTH_EHR_URL: ${EHR_URL:-}
+      PRIOR_AUTH_EHR_KIND: ${EHR_KIND:-oracle}
+      PRIOR_AUTH_EHR_HOSTS: ${EHR_HOSTS:-}
       PRIOR_AUTH_AI_URL: ${AI_URL:-}
     volumes: [app-keys:/keys/app:ro, api-keys:/keys/api:ro, files:/data/files, "./library:/library:ro"]
     networks: [inside, data]
@@ -125,6 +127,7 @@ services:
       PRIOR_AUTH_EHR_KEY_ID: ${EHR_KEY_ID:-}
       PRIOR_AUTH_EHR_GROUP: ${EHR_GROUP:-}
       PRIOR_AUTH_EHR_PATIENTS: ${EHR_PATIENTS:-}
+      PRIOR_AUTH_EHR_HOSTS: ${EHR_HOSTS:-}
     # EHR_KEYS is a folder with private_key.pem, for an EHR that asks for a sign-in.
     volumes: [app-keys:/keys/app:ro, worker-keys:/keys/worker:ro, files:/data/files, "${EHR_KEYS:-ehr-keys}:/keys/ehr:ro"]
     networks: [jobs, internet]

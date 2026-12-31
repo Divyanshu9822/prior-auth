@@ -73,5 +73,14 @@ def fetch_record(desk: Desk, job: Job) -> None:
     save_reading(desk, job, reading)
 
 
+def try_simulated_ehr(desk: Desk, job: Job) -> None:
+    with desk.queue.saving(job) as conn:
+        desk.queue.finish(conn, job, "ehr_tested:simulated", outcome="simulated")
+
+
 def made_up(desk: Desk) -> Desk:
-    return replace(desk, ai=MadeUpAi(), instead={"fetch_record": Task(fetch_record, gave_up)})
+    return replace(
+        desk,
+        ai=MadeUpAi(),
+        instead={"fetch_record": Task(fetch_record, gave_up), "test_ehr": Task(try_simulated_ehr)},
+    )

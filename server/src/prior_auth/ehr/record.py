@@ -12,10 +12,12 @@ from psycopg.types.json import Jsonb
 
 from prior_auth.db import Conn, lock_record
 from prior_auth.ehr.adapters import CODED, NOTES, Adapter, open_ehr
+from prior_auth.ehr.changing import begin, check_unchanged
 from prior_auth.ehr.coded import TITLE, coded_page, is_mistake
 from prior_auth.ehr.fhir import Fhir, Found
 from prior_auth.ehr.notes import Note, is_current, open_note, ref_of, version_of
 from prior_auth.ehr.people import find_by_hand
+from prior_auth.ehr.source import Ehr
 from prior_auth.web import NoAnswer
 from prior_auth.worker.desk import Desk
 from prior_auth.worker.queue import Job, add_job
@@ -229,16 +231,19 @@ class Saving:
 
 
 def fetch_record(desk: Desk, job: Job) -> None:
-    fhir, adapter = open_ehr(desk.settings)
+    ehr = begin(desk, job)
+    fhir, adapter = open_ehr(ehr)
     with desk.queue.reading(job) as conn:
         patient = load_patient(conn, job)
-    save_reading(desk, job, read_record(fhir, adapter, patient))
+    save_reading(desk, job, read_record(fhir, adapter, patient), ehr)
 
 
-def save_reading(desk: Desk, job: Job, reading: Reading) -> None:
+def save_reading(desk: Desk, job: Job, reading: Reading, ehr: Ehr | None = None) -> None:
     written: list[UUID] = []
     try:
         with desk.queue.saving(job) as conn:
+            if ehr:
+                check_unchanged(conn, ehr)
             # Another job may have read the same patient in the meantime.
             lock_record(conn, job.patient_id)
             patient = load_patient(conn, job)

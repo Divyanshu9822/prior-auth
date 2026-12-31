@@ -2,9 +2,9 @@
 
 from dataclasses import dataclass, field
 
-from prior_auth.config import Settings
 from prior_auth.ehr.fhir import Fhir, Found
-from prior_auth.ehr.sign_in import token_from
+from prior_auth.ehr.sign_in import SystemToken
+from prior_auth.ehr.source import Ehr
 from prior_auth.web import check_encrypted
 
 NOTES = "DocumentReference"
@@ -30,7 +30,10 @@ class Adapter:
         return fhir.search(kind, self.wanted.get(kind, {}), patient)
 
     def orders(self, fhir: Fhir, kind: str, codes: list[str], since: str) -> Found:
-        return fhir.search(kind, {"code": ",".join(codes), ORDERS[kind]: f"ge{since}"})
+        return fhir.search(kind, self.order_search(kind, codes, since))
+
+    def order_search(self, kind: str, codes: list[str], since: str) -> dict[str, str]:
+        return {"code": ",".join(codes), ORDERS[kind]: f"ge{since}"}
 
 
 # Oracle Health lists orders one patient at a time, with no search by date. Its public listing has no
@@ -49,14 +52,16 @@ ORACLE = Adapter(
 ADAPTERS = {"standard": Adapter(), "oracle": ORACLE}
 
 
-def open_ehr(settings: Settings) -> tuple[Fhir, Adapter]:
-    check_encrypted(settings.ehr_url, "EHR")
-    adapter = ADAPTERS[settings.ehr_kind]
-    token = token_from(
-        settings.ehr_token_url,
-        settings.ehr_client_id,
-        settings.ehr_key_file,
-        settings.ehr_key_id,
-        " ".join(adapter.scopes),
-    )
-    return Fhir(settings.ehr_url, token), adapter
+def open_ehr(ehr: Ehr) -> tuple[Fhir, Adapter]:
+    check_encrypted(ehr.url, "EHR")
+    ehr.check_host(ehr.url)
+    adapter, token = ADAPTERS[ehr.kind], None
+    if ehr.token_url:
+        ehr.check_host(ehr.token_url)
+        token = SystemToken(
+            ehr.token_url, ehr.client_id, ehr.key(), ehr.key_id, " ".join(adapter.scopes),
+            ehr.may_connect,
+        )  # fmt: skip
+    fhir = Fhir(ehr.url, token)
+    fhir.may_connect = ehr.may_connect
+    return fhir, adapter

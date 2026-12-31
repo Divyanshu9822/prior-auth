@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, StringConstraints
 
-from prior_auth.api.context import ONE_LINE, Shared, note
+from prior_auth.api.context import ONE_LINE, Shared, note, reads_ehr
 from prior_auth.db import acting_as
 from prior_auth.requests.review_routes import Specialist
 from prior_auth.requests.searching import fill_checklist, start_search
@@ -68,7 +68,7 @@ def start(new: NewRequest, shared: Shared, person: Specialist) -> dict[str, UUID
             is not None
         )
         settings = shared.settings
-        searching = settings.reads_ehr or (settings.searches and has_pages)
+        searching = reads_ehr(conn, settings) or (settings.searches and has_pages)
         conn.execute(
             """insert into request (id, clinic_id, patient_id, treatment, region, round, planned_on,
                  approval_needed, approval_reason, status, checklist_version_id, assigned_to)
