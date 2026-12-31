@@ -170,3 +170,23 @@ test("an administrator sets up an EHR", async ({ page }) => {
     confirm: "typed-here",
   });
 });
+
+test("the menu fits on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, "Alex Demo");
+  const links = page.getByRole("navigation").first().getByRole("link");
+  await expect(links).toHaveCount(4);
+  const places = await links.evaluateAll((all) =>
+    all.map((link) => {
+      const { left, right, top, bottom } = link.getBoundingClientRect();
+      return { left, right, top, bottom, cut: link.scrollWidth > link.clientWidth };
+    }),
+  );
+  for (const [i, one] of places.entries()) {
+    expect(one.cut).toBe(false);
+    expect(one.left).toBeGreaterThanOrEqual(0);
+    expect(one.right).toBeLessThanOrEqual(390);
+    for (const other of places.slice(i + 1))
+      expect(one.right <= other.left || one.bottom <= other.top).toBe(true);
+  }
+});
